@@ -20,8 +20,23 @@
     }
   }
 
+  // "צעד 1 ... צעד 2 ..." written as one paragraph is hard to follow: each step gets its own block, with space between.
+  function splitSteps() {
+    const label = /^\s*צעד\s*\d/;
+    for (const p of [...document.querySelectorAll('p,li,div')]) {
+      if (p.closest('script,style,pre,code,.katex,.sumit-math') || p.querySelector('p,div,li,ul,ol,table')) continue;
+      const marks = [...p.querySelectorAll('strong,b')].filter(b => label.test(b.textContent) && b.parentElement === p);
+      if (marks.length < 2) continue;
+      const parts = [[]]; for (const n of [...p.childNodes]) { if (marks.includes(n) && parts[parts.length - 1].some(x => x.textContent.trim())) parts.push([]); parts[parts.length - 1].push(n); }
+      const tag = p.tagName === 'LI' ? 'div' : p.tagName.toLowerCase();
+      const blocks = parts.map(nodes => { const el = document.createElement(tag === 'div' || tag === 'p' ? tag : 'div'); el.className = 'sumit-step'; nodes.forEach(n => el.append(n)); return el; });
+      if (p.tagName === 'LI') { p.replaceChildren(...blocks); } else { p.replaceWith(...blocks); }
+    }
+  }
+
   function render() {
     if (!window.katex || !document.body) return;
+    try { splitSteps(); } catch (_) {}
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
     const math = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^$\n]+?)\$/g;
