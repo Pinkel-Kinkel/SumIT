@@ -472,7 +472,8 @@ function renderBanners() {
   if (S.ai && !S.ai.ready && !S.ai.setup) b.append(bannerEl('חבר את המנוע החכם כדי לסכם שיעורים ולשאול שאלות', 'חבר עכשיו', () => openWizard(1), 'warn'));
   if (syncTotal() > 0) b.append(bannerEl(`חברים שיתפו איתך ${syncTotal()} סיכומים לקורסים שלך`, 'לקורסים', () => show('courses')));
   if (S.moodle === 'login' && !(S.courses && S.courses.length)) b.append(bannerEl('צריך להתחבר ל-Moodle כדי לראות את הקורסים', 'התחבר', connectMoodle, 'warn'));
-  else if (S.moodle === 'login') b.append(bannerEl('אין חיבור ל-Moodle כרגע. הקורסים והחומר שכבר הורדת פתוחים כרגיל', 'נסה שוב', () => send({ type: 'loadCourses' })));
+  // 'login' means the Moodle sign-in is missing or expired (e.g. a new computer); a silent retry can't fix that, so offer the sign-in.
+  else if (S.moodle === 'login') b.append(bannerEl('צריך להתחבר שוב ל-Moodle. הקורסים והחומר שכבר הורדת פתוחים כרגיל', 'התחבר', connectMoodle));
 }
 function bannerEl(text, action, fn, cls = '') {
   const el = h(`<div class="banner ${cls}"><span data-ic="${cls ? 'alert' : 'sparkles'}"></span><span class="grow">${text}</span><button class="small">${esc(action)}</button></div>`);
