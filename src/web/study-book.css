@@ -235,3 +235,24 @@ details.q[data-exam-style]>summary{border-inline-start:3px solid color-mix(in sr
 .recipe .recipe-terms{margin:6px 0 10px;padding:10px 14px;list-style:none;border-radius:10px;background:color-mix(in srgb,var(--teal) 9%,transparent);border-inline-start:3px solid var(--teal)}
 .recipe .recipe-terms li{margin:4px 0;line-height:1.75}
 .recipe .recipe-terms li>b{color:var(--teal)}
+
+/* ===== phones and small tablets =====
+   Keep this block last: the full-width rules above (1.0.55) come after the first small-screen query and used to
+   win over it, so on a phone the page menu stayed beside the text and squeezed it into a narrow column. */
+@media (max-width:760px){
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{overflow-wrap:break-word}
+  .wrap{padding-inline:12px}
+  .bookgrid,.bookgrid.tabs-collapsed{grid-template-columns:minmax(0,1fr);gap:14px}
+  .booktabs{position:static;flex-direction:row;flex-wrap:wrap}
+  .booklabel{display:none}
+  .booktabs button{width:auto}
+  .bookreading.with-question,.book-paths{grid-template-columns:minmax(0,1fr)}
+  .pagenav button{white-space:normal}
+  img,video,canvas,iframe,object{max-width:100%;height:auto}
+  svg{max-width:100%}
+  table{display:block;max-width:100%;overflow-x:auto}
+  pre{white-space:pre-wrap}
+  .katex-display,.sumit-math{max-width:100%;overflow-x:auto;overflow-y:hidden}
+  .katex{overflow-wrap:normal}
+}
