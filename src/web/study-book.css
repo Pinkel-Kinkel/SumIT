@@ -236,6 +236,9 @@ details.q[data-exam-style]>summary{border-inline-start:3px solid color-mix(in sr
 .recipe .recipe-terms li{margin:4px 0;line-height:1.75}
 .recipe .recipe-terms li>b{color:var(--teal)}
 
+/* the sticky page menu sits below the sticky "hide sections" button instead of under it */
+.booktabs{top:52px}
+
 /* the link the student came back to after reading its explanation */
 .book-return{outline:3px solid var(--gold,#fbbf24);outline-offset:3px;border-radius:6px;transition:outline-color .6s}
 

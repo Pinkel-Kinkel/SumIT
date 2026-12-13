@@ -34,9 +34,45 @@
     }
   }
 
+  // Some pages lay out a step as "formula, then explanation" (.exrow: .exmath before .exwhy), so the student meets an
+  // equation before being told what it is. The explanation goes first. The same for a step block that opens with a
+  // formula followed by its "צעד N" paragraph.
+  const stepLabel = /^\s*צעד\s*\d/;
+  function explainFirst() {
+    for (const row of document.querySelectorAll('.exrow')) {
+      const math = row.querySelector(':scope > .exmath'), why = row.querySelector(':scope > .exwhy');
+      if (math && why && (math.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING)) row.insertBefore(why, math);
+    }
+    for (const box of document.querySelectorAll('.step,.sumit-step')) {
+      const first = box.firstElementChild, next = first && first.nextElementSibling;
+      if (!first || !next || next.tagName !== 'P') continue;
+      const onlyMath = !first.textContent.replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, '').trim() && /\$\$|\\\[/.test(first.textContent);
+      const lead = next.firstElementChild;
+      if (onlyMath && lead && /^(B|STRONG)$/.test(lead.tagName) && stepLabel.test(lead.textContent)) box.insertBefore(next, first);
+    }
+  }
+  // A solution that uses one recipe step twice wrote "צעד 2" twice; the repeats become 2א, 2ב so every step has its own name.
+  function numberSteps() {
+    for (const sol of document.querySelectorAll('.exsteps,details.reveal')) {
+      if (sol.parentElement && sol.parentElement.closest('.exsteps,details.reveal')) continue;
+      const labels = [...sol.querySelectorAll('b,strong')].filter(b => /^\s*צעד\s*\d+\s*[.:]?\s*$/.test(b.textContent));
+      const nums = labels.map(b => +b.textContent.match(/\d+/)[0]);
+      if (nums.some((n, i) => i && n < nums[i - 1])) continue;   // numbering restarts per sub-question: leave it
+      const count = {}; labels.forEach(b => { const n = b.textContent.match(/\d+/)[0]; count[n] = (count[n] || 0) + 1; });
+      const seen = {}, letters = 'אבגדהוזחטי';
+      labels.forEach(b => {
+        const n = b.textContent.match(/\d+/)[0]; if (count[n] < 2) return;
+        const i = seen[n] = (seen[n] || 0) + 1;
+        b.textContent = b.textContent.replace(/\d+/, n + (letters[i - 1] || i));
+      });
+    }
+  }
+
   function render() {
     if (!window.katex || !document.body) return;
     try { splitSteps(); } catch (_) {}
+    try { explainFirst(); } catch (_) {}
+    try { numberSteps(); } catch (_) {}
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
     const math = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^$\n]+?)\$/g;
