@@ -9,7 +9,7 @@ const {pathToFileURL}=require('url');
   fs.copyFileSync(source,file);fs.cpSync(path.join(path.dirname(source),'.sumit-math'),path.join(out,'.sumit-math'),{recursive:true});
   for(const name of ['study-book.js','study-book.css'])fs.copyFileSync(path.join(root,'src/web',name),path.join(out,'.sumit-math',name));
  }else{
-  fs.writeFileSync(file,`<html dir="rtl"><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:20px}.wrap{margin:auto}.fx{padding:30px;border:1px solid #888}h2{margin-top:60px}</style><link rel="stylesheet" href="${pathToFileURL(path.join(root,'src/web/study-book.css'))}"><script defer src="${pathToFileURL(path.join(root,'src/web/study-book.js'))}"></script></head><body><main class="wrap"><h2 id="must">מה חובה</h2><p>סקירה</p><h2 id="theory">נפילה חופשית</h2><p>הסבר</p><div class="fx" id="formula">v = v0 + at</div><h2 id="use">שיעורי בית</h2><details class="q" id="use1"><summary>שאלה 1</summary><div class="qbody"><section class="question-statement">גוף נזרק למעלה. מצא את מהירותו.</section><a href="#formula">הנוסחה</a><details class="reveal"><summary>פתרון</summary>פתרון לדוגמה</details></div></details></main></body></html>`);
+  fs.writeFileSync(file,`<html dir="rtl"><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:20px}.wrap{margin:auto}.fx{padding:30px;border:1px solid #888}h2{margin-top:60px}</style><link rel="stylesheet" href="${pathToFileURL(path.join(root,'src/web/study-book.css'))}"><script defer src="${pathToFileURL(path.join(root,'src/web/study-book.js'))}"></script></head><body><main class="wrap"><h2 id="must">מה חובה</h2><p>סקירה</p><h2 id="theory">נפילה חופשית</h2><p>הסבר</p><div class="fx" id="formula">v = v0 + at</div><h2 id="use">שיעורי בית</h2><details class="q" id="use1"><summary>שאלה 1</summary><div class="qbody"><section class="question-statement">גוף נזרק למעלה. מצא את מהירותו.</section><div style="height:1600px">צעדים ארוכים</div><a href="#formula">הנוסחה</a><details class="reveal"><summary>פתרון</summary>פתרון לדוגמה</details></div></details></main></body></html>`);
  }
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{
@@ -40,7 +40,13 @@ const {pathToFileURL}=require('url');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await page.locator('.book-pin-head button').filter({hasText:'חזרה לתרגיל'}).click();
   assert.equal(await page.locator('.book-question-pin').isVisible(),false);assert.equal(await page.locator('#bp-hw '+qs).isVisible(),true);
+  // Back returns to the very link the student clicked, not to the top of the question or of the homework.
+  const inView=()=>link.evaluate(a=>{const r=a.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;});
+  await page.waitForTimeout(100);assert.equal(await inView(),true,'back returns to the clicked link');
+  await link.click();assert.equal(await page.locator('.book-question-pin').isVisible(),true);
+  await page.goBack();await page.waitForTimeout(150);
+  assert.equal(await page.locator('.book-question-pin').isVisible(),false);assert.equal(await inView(),true,'browser back returns to the clicked link');
   assert.deepEqual(errors,[]);
-  console.log('PASS: question preserved beside reference, unique IDs, collapsible sections, print restoration, narrow layout, return to original question');
+  console.log('PASS: question preserved beside reference, unique IDs, collapsible sections, print restoration, narrow layout, return to the clicked link (button and browser back)');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -174,7 +174,7 @@
       var head = document.createElement('div'); head.className = 'book-pin-head';
       var title = document.createElement('b'); title.textContent = 'השאלה שלך'; head.appendChild(title);
       var back = document.createElement('button'); back.type = 'button'; back.textContent = 'חזרה לתרגיל';
-      back.onclick = function () { restoreQuestion(); show('hw', false); question.open = true; question.scrollIntoView({block:'start'}); };
+      back.onclick = function () { goBack(function () { restoreQuestion(); show('hw', false); question.open = true; question.scrollIntoView({block:'start'}); }); };
       var close = document.createElement('button'); close.type = 'button'; close.textContent = 'סגור';
       close.onclick = restoreQuestion; head.appendChild(back); head.appendChild(close);
       pin.appendChild(head); pin.appendChild(question); question.open = true; pin.hidden = false;
@@ -201,7 +201,7 @@
     order.forEach(function (n, ix) {
       var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-p', n);
       b.innerHTML = '<span class="bn">' + (ix + 1) + '</span><span class="bt">' + NAMES[n] + '</span>';
-      b.onclick = function () { restoreQuestion(); show(n, true); };
+      b.onclick = function () { if (n === 'hw' && returnTo) { goBack(); return; } restoreQuestion(); show(n, true); };
       side.appendChild(b);
     });
 
@@ -218,6 +218,22 @@
 
     if (pages.hw) groupQuestions(pages.hw, notyet);
 
+    // The link in the homework the student followed to an explanation: "back" returns exactly there, not to the
+    // top of the homework or of the question. A history entry lets the browser/phone back button do the same.
+    var returnTo = null;
+    function backToLink() {
+      var a = returnTo; returnTo = null; if (!a) return false;
+      restoreQuestion(); show('hw', false);
+      for (var p = a; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+      a.scrollIntoView({block:'center'});
+      a.classList.add('book-return'); setTimeout(function () { a.classList.remove('book-return'); }, 2200);
+      return true;
+    }
+    function goBack(otherwise) {
+      if (returnTo && history.state && history.state.sumitReturn) { history.back(); return; }
+      if (!backToLink() && otherwise) otherwise();
+    }
+    addEventListener('popstate', function () { backToLink(); });
     function pageOf(el) { var p = el.closest ? el.closest('.bookpage') : null; return p ? p.id.slice(3) : null; }
     function show(n, top) {
       order.forEach(function (x) { pages[x].classList.toggle('on', x === n); });
@@ -245,6 +261,10 @@
       if (pg) {
         ev.preventDefault();
         var question = a.closest('details.q');
+        if (pageOf(a) === 'hw' && pg !== 'hw') {
+          returnTo = a;
+          try { if (!(history.state && history.state.sumitReturn)) history.pushState({ sumitReturn: 1 }, ''); } catch (e) { }
+        }
         if (question && pg !== 'hw') pinQuestion(question);
         else if (pg === 'hw') restoreQuestion();
         show(pg, false);

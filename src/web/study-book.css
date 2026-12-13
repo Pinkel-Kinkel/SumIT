@@ -236,6 +236,9 @@ details.q[data-exam-style]>summary{border-inline-start:3px solid color-mix(in sr
 .recipe .recipe-terms li{margin:4px 0;line-height:1.75}
 .recipe .recipe-terms li>b{color:var(--teal)}
 
+/* the link the student came back to after reading its explanation */
+.book-return{outline:3px solid var(--gold,#fbbf24);outline-offset:3px;border-radius:6px;transition:outline-color .6s}
+
 /* ===== phones and small tablets =====
    Keep this block last: the full-width rules above (1.0.55) come after the first small-screen query and used to
    win over it, so on a phone the page menu stayed beside the text and squeezed it into a narrow column. */
