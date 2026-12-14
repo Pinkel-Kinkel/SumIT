@@ -20,7 +20,8 @@ partial class HitStudent
     const int RemotePort = 47820;
     const int RemoteHttpsPort = 8443;
     const int RemoteMaxHeaderBytes = 16 * 1024;
-    const int RemoteMaxBodyBytes = 1024 * 1024;
+    // Chat questions carry up to six pictures (each up to ~2.8 MB as base64).
+    const int RemoteMaxBodyBytes = 24 * 1024 * 1024;
     const int RemoteMaxSseClients = 64;
     const int RemoteMaxSseQueue = 500;
     const int RemoteSsePingMs = 20000;

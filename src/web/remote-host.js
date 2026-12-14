@@ -171,9 +171,16 @@
         body: JSON.stringify(msg)
       });
       if (res.status === 401) goPair();
+      else if (!res.ok) chatSendFailed(msg, res.status === 413 ? 'התמונות גדולות מדי. נסה פחות תמונות או תמונה קטנה יותר.' : 'השאלה לא הגיעה למחשב. נסה שוב.');
     } catch (e) {
       // Transient network error; SSE reconnection handles offline state.
+      chatSendFailed(msg, 'אין חיבור למחשב כרגע. נסה שוב בעוד רגע.');
     }
+  }
+
+  // A question that never reached the PC must not leave the chat waiting forever.
+  function chatSendFailed(msg, text) {
+    if (msg && msg.type === 'summaryChat') deliver({ type: 'summaryChatResult', requestId: msg.requestId, path: msg.path, error: true, text: text });
   }
 
   function flushQueue(force) {
