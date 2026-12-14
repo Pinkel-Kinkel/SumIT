@@ -79,6 +79,10 @@
   }
   function kindOf(h) {
     var id = h.id || '', t = h.textContent || '';
+    // The end-of-semester exam page: what to expect / how to answer / formulas, the course summary, the exam questions.
+    if (/^(expect|answer)$/.test(id)) return 'over';
+    if (/^(exam-questions|practice)$/.test(id)) return 'hw';
+    if (id === 'course-summary') return 'sum';
     if (/^use/.test(id) || /שיעורי בית|שימוש בתרגילים|תרגילים|פתרונות/.test(t)) return 'hw';
     if (/^(must|cheat)$/.test(id) || /חובה|לדלג|קבועים|יחידות/.test(t)) return 'over';
     return 'sum';
@@ -116,6 +120,10 @@
     var kids = Array.prototype.slice.call(wrap.children), first = -1, i;
     for (i = 0; i < kids.length; i++) if (kids[i].tagName === 'H2') { first = i; break; }
     if (first < 0) return;
+    if (wrap.querySelector('h2#expect, h2#exam-questions')) {
+      NAMES = { over: 'מה צפוי במבחן', sum: 'סיכום הקורס', hw: 'שאלות ממבחנים' };
+      LONG = { over: 'מה צפוי במבחן ואיך כותבים תשובה', sum: 'סיכום הקורס', hw: 'שאלות ממבחנים ומבחן תרגול' };
+    }
 
     var g = { over: [], sum: [], hw: [] }, cur = 'sum', ended = false, notyet = [], lead = [];
     for (i = 0; i < first; i++) {
@@ -217,6 +225,8 @@
     });
 
     if (pages.hw) groupQuestions(pages.hw, notyet);
+    markReveals(main);
+    if (pages.hw) solvedCount(pages.hw, side.querySelector('button[data-p="hw"]'));
 
     // The link in the homework the student followed to an explanation: "back" returns exactly there, not to the
     // top of the homework or of the question. A history entry lets the browser/phone back button do the same.
@@ -323,6 +333,30 @@
       var allDeferred=parts.length && parts.every(function(d){return d.classList.contains('notyet')||d.dataset.homeworkStatus==='deferred';});
       if(later[n] || allDeferred) { gr.classList.add('later');var badge=document.createElement('span');badge.className='qbadge';badge.textContent='לא לעשות עדיין';gr.querySelector('.qghead').appendChild(badge); }
     });
+  }
+
+  // A hint and a full solution look different: the class is chosen from the button's own words.
+  function markReveals(root) {
+    var list = root.querySelectorAll('details.reveal'), i, s, t;
+    for (i = 0; i < list.length; i++) {
+      s = list[i].querySelector('summary'); t = s ? (s.textContent || '') : '';
+      if (/רמז/.test(t)) list[i].classList.add('is-hint');
+      else if (/פתרון|תשובה/.test(t)) list[i].classList.add('is-solution');
+    }
+  }
+  // How many homework questions the student marked as solved, shown on the homework tab (the page saves the marks itself).
+  function solvedCount(page, tab) {
+    if (!tab) return;
+    var badge = document.createElement('span'); badge.className = 'bdone'; tab.appendChild(badge);
+    function update() {
+      var all = page.querySelectorAll('details.q:not(.notyet) .done input'), n = 0, i;
+      for (i = 0; i < all.length; i++) if (all[i].checked) n++;
+      badge.hidden = !all.length; badge.textContent = n + '/' + all.length;
+      badge.classList.toggle('all', all.length > 0 && n === all.length);
+      badge.setAttribute('aria-label', 'נפתרו ' + n + ' מתוך ' + all.length);
+    }
+    document.addEventListener('change', function (ev) { if (ev.target && ev.target.closest && ev.target.closest('.done')) update(); });
+    update(); setTimeout(update, 0); addEventListener('load', update);
   }
 
   // A formula in a table cell stays on one line; a table wider than the page scrolls sideways instead of breaking its formulas.

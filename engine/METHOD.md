@@ -48,6 +48,11 @@ These rules come from the questions a real student asked about earlier pages ("h
 8. **A discrepancy with the source is said plainly.** If the official solution uses a different number or point than the question gives, or the question seems to have a typo, say so explicitly in the solution ("בשאלה כתוב X אבל בפתרון הרשמי הציבו Y; כנראה טעות - כך פותרים לפי מה שכתוב בשאלה"), and solve by what the student would see in an exam.
 9. **Answer the student's natural alternative.** When a tempting different approach exists (another formula, another substitution, the other kind of friction), the "טעות נפוצה" line says why it fails or when it would work.
 10. **Hebrew, English and math stay readable.** Every Latin letter, point name, symbol, number with a unit, and every minus sign attached to a symbol goes inside math (`$A$`, `$-R$`, `$v_C$`, `$4\,\mathrm{m}$`, `$120^\circ$`), never as bare text inside a Hebrew sentence; otherwise the browser reorders it ("R-", "(O וגם) A"). Keep parentheses either fully Hebrew or fully inside math. Do not start a line with a formula; start with a Hebrew word.
+11. **The student learns from the solutions.** Any lecture explanation a step needs is in the step (a line or two) or linked from it. A later question "by the recipe" still opens each step with a short explanation line, writes the general formula again before substituting, and shows every calculation line.
+12. **Teacher's Hebrew, not notebook shorthand:** full natural sentences ("עכשיו נגזור את $f$ לפי $x$, כי...") instead of fragments ("גזירה. הצבה.").
+13. **Student read-through before saving:** read each solution top to bottom as a first-timer. For each step: is what we do and why written first? Is the formula written in general form before substituting? Does every number come from an earlier line or the givens? Could I write the next line myself? Fix every "no", usually with one sentence or one line.
+14. **Pictures in answers.** When the result or the way of a question can be seen (points, a region, a graph, forces, a circuit, a data structure, a process), the solution has a figure in the step it helps or at the end, marking exactly the values the solution computed.
+15. **Software courses show the software.** For each main action done in a program (Excel, MATLAB, SolidWorks, LTspice, an IDE...), show the screen: crop it from the slides with `python -I scripts/crop.py "<file.pdf>" <page> x0 y0 x1 y1 "<summary folder>/img/<name>.png"` (fractions of the page), check the PNG, and insert `<figure class="screen"><img src="img/<name>.png" alt="..."><figcaption>` with numbered `span.pin` markers explained in the caption. With no screenshot in any source, draw a simple labelled HTML/SVG mock of the window and say it is an illustration; never invent a button. Menu paths exactly as in the program (`<kbd>File</kbd> › <kbd>Save As</kbd>`), typed code in `<pre><code>`, and after each action one line on what should appear.
 
 ## 0. Always start from the course log
 
@@ -155,6 +160,16 @@ Rule: next to each question, in red: first line (bold) **"רמז: שימוש ב�
 Tally topics/patterns per exam question, re-weight must/skip on every weekly page, fill the
 `exam-style` callouts, and build a "לקראת המבחן" page: formula sheet, the lecturer's recurring question
 templates (e.g. "two measurements, subtract to eliminate the unknown"), and practice in their style. Cite actual source questions and distinguish new practice from past-paper questions. Reassess priorities when exams are added without erasing assigned homework or prerequisites.
+
+The end-of-semester exam page (`מבחנים/הכנה למבחן.html`) has these parts, in order (h2 ids in brackets):
+1. **What to expect** (`expect`): per taught topic, how often it appeared in this lecturer's past exams (year, session, question), what the lecturer said about it in class (short quote + lecture, only if found), and a likelihood (high/medium/low) with a one-line reason. Exam format, recurring templates, what is probably out. Other lecturers / CS24 counted separately. Ends with "an estimate from past exams and class, not a promise".
+2. **How to write an exam answer** (`answer`): learned from the official solutions and grading, not generic advice: what must be written for full marks, what loses points, how detailed per point value, shown on a real official answer.
+3. **Course summary** (`course-summary`): all lectures merged by topic: plain meaning, formulas, the recipe (from the lecture summaries), one worked example (prefer an exam question), a trap, link to the full lecture.
+4. **Formula sheet** (`cheat`): one card per topic, one whole formula per line.
+5. **Exam questions** (`exam-questions`): many, by topic, most likely first; all of this lecturer's past questions on taught material. Each a `details.q` with the full statement and source, hint, then a two-layer solution: the explained solution (all worked-solution rules) and `div.exam-answer` (the page adds its "כך כותבים בבחינה" label; no own heading).
+6. **Practice exam** (`practice`): one new exam in the real format, marked as generated practice.
+
+No slop: no generic openers or closers, no study-tip lists, no invented quotes, counts or statements. Where evidence is thin, say exactly what is missing.
 
 ## Reporting to the user
 

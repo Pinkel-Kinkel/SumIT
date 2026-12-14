@@ -901,13 +901,29 @@ partial class HitStudent
         }
         string prompt = SkillInstruction() + " בצע את שלב 5 (כשהמבחנים מגיעים) על כל הקורס.\n"
             + CourseContext(course) + "\n"
-            + StudyLearningPolicy + CompleteQuestionPolicy
-            + "קרא את כל המבחנים והפתרונות ב-\"" + Exams + "\", ואת סיכומי ההרצאות (\"" + SummaryName + "/" + SummaryHtmlName + "\" בכל תיקיית הרצאה, ואת התקצירים ב-\"" + SumitDir + "/digests\" - קודם אותם), ורק לפי הצורך את קבצי ההרצאות. המטרה: להבין איך המרצה חושב.\n"
-            + "הדף נבנה בסוף הסמסטר הנוכחי, ולכן הוא חייב להתבסס על כל סיכומי ההרצאות של הסמסטר הזה, אחד אחרי השני: על מה המרצה התעכב והדגיש, מה הוא אמר במפורש שיופיע או לא יופיע במבחן (חפש זאת בתמלולי ההקלטות ובהערות ההרצאה, ורשום ליד כל ציטוט מאיזו הרצאה הוא), אילו נושאים נלמדו לעומק ואילו רק הוזכרו. דרג את הנושאים לפי המשקל הזה יחד עם המבחנים הקודמים, והפרד בין מה שנאמר בפועל בסמסטר הזה לבין דפוס ממבחני העבר. נושא שלא נלמד בסמסטר הזה לא נכנס לדף כנושא מרכזי.\n"
-            + "כתוב את \"" + LecturerProfile + "\": איזה נושאים חוזרים ובאיזו תדירות, תבניות השאלות שלו, איך הוא מצפה שיפתרו (שלבים, סימונים, רמת פירוט), מלכודות שהוא אוהב, ומה דפוסי הבחינות הקודמות; אין להבטיח מה יופיע בבחינה הבאה.\n"
-            + "ובנה את דף \"" + Exams + "/" + ExamPrepPage + "\" עם דף נוסחאות, תבניות השאלות החוזרות ושני מבחני תרגול חדשים עם פתרונות מודרכים נפתחים. סמן אותם כמבחנים שנוצרו לתרגול, לא תחזית. כל נוסחה נכתבת בשלמותה בשורה אחת: אל תפצל נוסחה לכמה תאי טבלה או לכמה שורות, ואל תדחס כמה נוסחאות לתא אחד; עדיף כרטיס לכל תבנית, ובו שורה לכל נוסחה. התחל מסיכומי ההרצאות הקיימים וחזור למקורות רק להשלמת פערים." + WorkAlone;
-        var result = await CourseTask(key, course, s => Send(new { type = "courseStatus", course = course, text = s, busy = true }), prompt);
-        if (!result.Error) { try { PrepareStudyPage(Path.Combine(CourseDir(course), Exams, ExamPrepPage)); } catch { } }   // the page renders its formulas and opens inside the app
+            + StudyLearningPolicy + TeachingStandardPolicy + VisualTeachingPolicy + CompleteQuestionPolicy + LearningProfileInstructions(course)
+            + ExamPrepPolicy
+            + "קרא את כל המבחנים והפתרונות ב-\"" + Exams + "\", ואת סיכומי ההרצאות (\"" + SummaryName + "/" + SummaryHtmlName + "\" בכל תיקיית הרצאה, ואת התקצירים ב-\"" + SumitDir + "/digests\" - קודם אותם), ורק לפי הצורך את קבצי ההרצאות. המטרה: להבין איך המרצה חושב ומה הוא בודק.\n"
+            + "הדף נבנה בסוף הסמסטר הנוכחי, ולכן הוא חייב להתבסס על כל סיכומי ההרצאות של הסמסטר הזה, אחד אחרי השני: על מה המרצה התעכב והדגיש, מה הוא אמר במפורש שיופיע או לא יופיע במבחן (חפש זאת בתמלולי ההקלטות ובהערות ההרצאה, ורשום ליד כל ציטוט מאיזו הרצאה הוא), אילו נושאים נלמדו לעומק ואילו רק הוזכרו. נושא שלא נלמד בסמסטר הזה לא נכנס לדף כנושא מרכזי.\n"
+            + "כתוב את \"" + LecturerProfile + "\": איזה נושאים חוזרים ובאיזו תדירות, תבניות השאלות שלו, איך הוא מצפה שיפתרו (שלבים, סימונים, רמת פירוט), מלכודות שהוא אוהב, ומה דפוסי הבחינות הקודמות.\n"
+            + "ובנה את דף \"" + Exams + "/" + ExamPrepPage + "\" לפי המבנה שלמעלה. התחל מסיכומי ההרצאות הקיימים וחזור למקורות רק להשלמת פערים." + WorkAlone;
+        Action<string> status = s => Send(new { type = "courseStatus", course = course, text = s, busy = true });
+        var result = await CourseTask(key, course, status, prompt);
+        string prepPage = Path.Combine(CourseDir(course), Exams, ExamPrepPage);
+        if (!result.Error && File.Exists(prepPage))
+        {
+            // Every exam question must carry its full wording and source, like the homework cards.
+            var missing = MissingQuestionStatements(File.ReadAllText(prepPage));
+            if (missing.Count > 0)
+            {
+                status("משלים נוסחים מלאים לשאלות המבחן…");
+                var repair = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + CompleteQuestionPolicy
+                    + "תקן את דף ההכנה למבחן \"" + prepPage + "\". בבדיקת המבנה חסרים נוסחים או מקורות בשאלות: " + string.Join(", ", missing)
+                    + ". קרא את קבצי המבחנים המקוריים והשלם את הנוסח המלא והמקור (קובץ, שנה ומועד, מספר שאלה). שמור את הפתרונות, העוגנים ועיצוב הדף; אל תמציא נתונים." + WorkAlone);
+                if (repair != null && repair.Error) result = repair;
+            }
+        }
+        if (!result.Error) { try { PrepareStudyPage(prepPage); } catch { } }   // the page renders its formulas and opens inside the app
         Send(new { type = "courseStatus", course = course, text = result.Error ? Trunc(result.Text, 160) : "", busy = false, error = result.Error });
         SendCourseLocal(course);
         Notify(result.Error ? null : "ההכנה למבחן מוכנה", course);

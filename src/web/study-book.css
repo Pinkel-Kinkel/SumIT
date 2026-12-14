@@ -242,6 +242,70 @@ details.q[data-exam-style]>summary{border-inline-start:3px solid color-mix(in sr
 /* the link the student came back to after reading its explanation */
 .book-return{outline:3px solid var(--gold,#fbbf24);outline-offset:3px;border-radius:6px;transition:outline-color .6s}
 
+/* ===== 1.0.59: studying from the homework =====
+   Calm line length, a clear order inside a question (statement, hint, recipe, solution), each solution step as its own card
+   with the explanation above the formula, a result that stands out, and a solved count on the homework tab. */
+.bookpage>p,.bookpage>ul,.bookpage>ol,.qbody>p,.reveal>p,.question-statement p,.callout p{max-width:76ch}
+.bookpage details.q>summary{cursor:pointer;border-radius:16px;-webkit-tap-highlight-color:transparent}
+.bookpage details.q>summary:focus-visible,.reveal>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.q>.qbody{animation:sumit-open .22s ease-out}
+.reveal[open]>*:not(summary){animation:sumit-open .2s ease-out}
+@keyframes sumit-open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){details.q>.qbody,.reveal[open]>*:not(summary){animation:none}.book-path,details.q{transition:none}}
+
+/* hint and solution buttons look different: a hint is a quiet nudge, the solution is the main action */
+.reveal>summary{cursor:pointer;min-height:40px;box-sizing:border-box;font-weight:650;transition:background .15s,color .15s}
+.reveal.is-hint>summary{background:color-mix(in srgb,var(--teal) 13%,transparent);color:var(--teal)}
+.reveal.is-solution>summary{background:var(--accent);color:#fff}
+.reveal.is-solution>summary::before{content:"";width:0;height:0;border-block:5px solid transparent;border-inline-end:7px solid currentColor;transition:transform .18s}
+.reveal.is-solution[open]>summary::before{transform:rotate(-90deg)}
+.reveal.is-hint[open]{padding:2px 14px 4px;border-inline-start:3px solid var(--teal);border-radius:4px}
+.reveal.is-solution[open]{margin-top:10px}
+
+/* what is given and what is asked: one quiet box before the steps */
+.reveal .givens{padding:10px 16px;border-radius:12px;background:var(--surface2);border:1px dashed var(--line)}
+.reveal .givens p{margin:4px 0;line-height:1.8}
+
+/* each step is its own card; its explanation is read first, the formula follows */
+.reveal .step{margin:12px 0;padding:12px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);border-inline-start:3px solid var(--gold);box-shadow:0 1px 4px rgba(0,0,0,.04)}
+.reveal .step>p{margin:6px 0}
+.reveal .step>p:first-child>b:first-child,.exwhy>b:first-child{display:inline-block;margin-inline-end:4px;padding:0 9px;border-radius:999px;font-size:.88em;color:#1b1300;background:var(--gold)}
+.reveal .step .katex-display{margin-block:10px}
+.exrow{display:flex!important;flex-direction:column;align-items:stretch!important;gap:4px!important;margin:12px 0!important;padding:12px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);border-inline-start:3px solid var(--gold)}
+.exrow>.exwhy{order:-1;line-height:1.85}
+.exrow>.exmath{min-width:0}
+
+/* the result: green, framed, impossible to miss */
+.bookpage .katex-display:has(.boxed),.reveal .result,.ans{background:var(--must-soft)!important;border:1.5px solid color-mix(in srgb,var(--must) 55%,transparent)!important;border-radius:12px}
+.bookpage .katex-display:has(.boxed) .boxed{border-color:var(--must)!important}
+.reveal .step:has(.boxed){border-inline-start-color:var(--must)}
+
+/* the exam-sheet version of the answer: what to write in the exam, set apart from the explained solution */
+.exam-answer{position:relative;margin:18px 0;padding:30px 18px 12px;border-radius:12px;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--exam) 55%,transparent);border-inline-start:5px solid var(--exam)}
+.exam-answer::before{content:"כך כותבים בבחינה";position:absolute;top:8px;inset-inline-start:14px;font-size:12.5px;font-weight:800;letter-spacing:.02em;color:var(--exam)}
+.exam-answer p{margin:6px 0}
+
+/* a screenshot with numbered pins */
+figure.screen{position:relative;display:block;width:fit-content;max-width:100%;margin:18px auto;padding:0;line-height:0}
+figure.screen img{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.1)}
+figure.screen figcaption{line-height:1.7;margin-top:8px;text-align:center;font-size:.92em;color:var(--muted)}
+figure.screen .pin{position:absolute;transform:translate(50%,-50%);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--exam);color:#fff;font-size:13px;font-weight:800;line-height:1;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+:root:not([data-theme="light"]) figure.screen .pin{color:#140c24}
+
+/* a key on the keyboard */
+kbd{display:inline-block;min-width:1.6em;padding:1px 7px;margin:0 1px;border-radius:6px;font:600 .86em/1.5 ui-monospace,Consolas,monospace;text-align:center;direction:ltr;unicode-bidi:isolate;color:var(--text);background:var(--surface2);border:1px solid var(--line);border-bottom-width:3px;vertical-align:.08em}
+
+/* solved count on the homework tab */
+.booktabs .bdone{margin-inline-start:auto;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;color:var(--muted);background:var(--surface2)}
+.booktabs .bdone.all{color:var(--must);background:var(--must-soft)}
+
+@media print{
+  .reveal .step,.exrow,.exam-answer,.question-statement{break-inside:avoid;box-shadow:none}
+  .reveal.is-solution>summary{background:none;color:inherit;padding:0}
+  .booktabs .bdone{display:none}
+  details.q>.qbody,.reveal[open]>*{animation:none}
+}
+
 /* ===== phones and small tablets =====
    Keep this block last: the full-width rules above (1.0.55) come after the first small-screen query and used to
    win over it, so on a phone the page menu stayed beside the text and squeezed it into a narrow column. */
@@ -261,4 +325,8 @@ details.q[data-exam-style]>summary{border-inline-start:3px solid color-mix(in sr
   pre{white-space:pre-wrap}
   .katex-display,.sumit-math{max-width:100%;overflow-x:auto;overflow-y:hidden}
   .katex{overflow-wrap:normal}
+  .reveal .step,.exrow{padding:10px 12px}
+  .qgroup{padding:4px 10px 12px}
+  .reveal>summary{min-height:44px}
+  figure.screen .pin{width:22px;height:22px;font-size:12px}
 }
