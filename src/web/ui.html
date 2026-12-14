@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'">
 <title>SumIT</title>
 <link rel="icon" type="image/png" href="images/icon.png">
@@ -278,6 +278,7 @@
             <a href="#set-ai" class="active"><span data-ic="sparkles"></span>AI</a>
             <a href="#set-study"><span data-ic="book"></span>לימודים</a>
             <a href="#set-share"><span data-ic="cloud"></span>שיתוף עם חברים</a>
+            <a href="#set-remote" id="setNavRemote"><span data-ic="globe"></span>טלפון וטאבלט</a>
             <a href="#set-app"><span data-ic="settings"></span>האפליקציה</a>
           </nav>
           <div class="set-body">
@@ -346,6 +347,27 @@
               <div class="setting">
                 <div class="grow"><b>גם הקלטות</b><small>הקלטות Zoom עם תמלול. בערך 300MB לשיעור.</small></div>
                 <label class="toggle"><input type="checkbox" id="optRec"><span class="switch"></span></label>
+              </div>
+            </section>
+
+            <section class="card set-card" id="set-remote">
+              <div class="set-title"><div class="grow"><h2>גישה מהטלפון והטאבלט</h2><p>השתמש ב-SumIT מהטלפון או מהטאבלט דרך Tailscale כדי לצפות בסיכומים וליצור סיכומים חדשים באמצעות המחשב.</p></div><span class="chip" id="remoteChip">כבוי</span></div>
+              <div class="setting">
+                <div class="grow"><b>הפעל גישה מרחוק</b><small>המחשב צריך להישאר דלוק כש-SumIT פתוח. החיבור מאובטח דרך Tailscale בלבד.</small></div>
+                <label class="toggle"><input type="checkbox" id="remoteToggle"><span class="switch"></span></label>
+              </div>
+              <div class="remote-help" id="remoteHelp" hidden></div>
+              <div class="setting" id="remoteUrlRow" hidden>
+                <div class="grow"><b>כתובת לפתיחה בטלפון ובטאבלט</b><small>פתח את הכתובת בדפדפן במכשיר שמחובר לאותו חשבון Tailscale.</small><span class="path" id="remoteUrl"></span></div>
+                <button class="soft small" id="remoteCopyUrl"><span data-ic="clipboard"></span>העתק כתובת</button>
+              </div>
+              <div class="setting" id="remoteCodeRow" hidden>
+                <div class="grow"><b>קוד חיבור למכשיר חדש</b><small>בכניסה הראשונה ממכשיר חדש מתבקשים להזין קוד חד-פעמי בן 6 ספרות.</small><div class="remote-code-box" id="remoteCodeBox" hidden><div class="remote-code" id="remoteCode" dir="ltr"></div><small id="remoteCodeValid"></small></div></div>
+                <button class="primary small" id="remoteNewCode"><span data-ic="key"></span>קוד חיבור חדש</button>
+              </div>
+              <div class="setting" id="remoteDevicesRow" hidden>
+                <div class="grow"><b id="remoteDevicesText">אין מכשירים מחוברים</b><small>ניתוק המכשירים ידרוש הזנת קוד חיבור חדש בטלפון ובטאבלט.</small></div>
+                <button class="ghost small danger" id="remoteForget">נתק את כל המכשירים</button>
               </div>
             </section>
 
@@ -453,6 +475,7 @@
 <script src="vendor/katex/katex.min.js"></script>
 <script src="extras.js"></script>
 <script src="pomodoro.js"></script>
+<script src="remote-host.js"></script>
 <script src="app.js"></script>
 <script src="summary-chat.js"></script>
 <script src="flashcards.js"></script>

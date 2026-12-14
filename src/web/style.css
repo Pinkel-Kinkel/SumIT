@@ -1718,3 +1718,413 @@ html[data-theme] #view-home .hero { border-radius: 26px; }
 .num-pill { min-width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .share-dlg .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 14px 0; }
 .share-dlg .or::before, .share-dlg .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* ===== Remote access settings card (desktop) & browser-mode floating banners ===== */
+.remote-help {
+  margin: 12px 0 4px; padding: 14px 16px; border-radius: 14px;
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+  font-size: 13.5px; line-height: 1.6;
+}
+.remote-help[hidden] { display: none; }
+.remote-help b { display: block; margin-bottom: 4px; color: var(--warn); font-size: 14px; }
+.remote-help p { margin: 0; color: var(--text); }
+.remote-help ol { margin: 6px 0 0; padding-inline-start: 20px; color: var(--text); }
+.remote-help.is-error { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.remote-help.is-error b { color: var(--bad); }
+.remote-code-box {
+  margin-top: 12px; padding: 14px 22px; border-radius: 16px; display: inline-flex; flex-direction: column;
+  align-items: center; gap: 4px; background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+.remote-code-box[hidden] { display: none; }
+.remote-code {
+  font: 800 34px/1.15 "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: .24em; padding-inline-start: .24em;
+  color: var(--accent-text); user-select: text;
+}
+.remote-code-box small { color: var(--muted); font-size: 12.5px; }
+.remote-banner {
+  position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  z-index: 90; padding: 8px 16px; border-radius: 999px; background: var(--warn-soft); color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); box-shadow: var(--shadow-lg);
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.remote-open-bar {
+  position: fixed; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); inset-inline: 12px; z-index: 90;
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--accent); box-shadow: var(--shadow-lg);
+  font-size: 13.5px; font-weight: 600;
+}
+.remote-open-bar .grow { flex: 1; min-width: 0; }
+.remote-open-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px;
+  border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; white-space: nowrap;
+}
+
+/* ===== Hide PC-only controls when running on phone/tablet (html.remote) ===== */
+html.remote #set-remote,
+html.remote #setNavRemote,
+html.remote .pc-only,
+html.remote #view-sites,
+html.remote #navSites,
+html.remote nav.side .nav-label,
+html.remote .nav-item[data-notes],
+html.remote #courseTabs button[data-tab="notes"],
+html.remote #pane-notes,
+html.remote #openCourseFolder,
+html.remote #openStudy,
+html.remote #changeStudy,
+html.remote #changeNotability,
+html.remote #sharePick,
+html.remote #shareOpen,
+html.remote #syncPick,
+html.remote #syncLink,
+html.remote #syncLinkGo,
+html.remote #ttImport,
+html.remote #addSyl,
+html.remote #pickProfile,
+html.remote #wizStudyBtn,
+html.remote #wizNotBtn,
+html.remote #wizNotRow,
+html.remote #checkUpdate,
+html.remote #exportDiagnostics,
+html.remote #sendDeveloperLogs,
+html.remote #set-app .setting:has(#exportDiagnostics),
+html.remote #moodleConnect,
+html.remote #moodlePill,
+html.remote #aiPill,
+html.remote #collapseSidebar,
+html.remote #stoneField {
+  display: none !important;
+}
+
+/* ===== Remote (phone & tablet) touch-friendly layout (desktop without html.remote is untouched) ===== */
+html.remote,
+html.remote body {
+  height: 100%;
+  height: 100dvh;
+  max-width: 100vw;
+  overflow: hidden;
+}
+html.remote .app,
+html.remote .app.nav-collapsed {
+  flex-direction: column;
+  height: 100%;
+  height: 100dvh;
+}
+html.remote main {
+  order: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: auto;
+  -webkit-overflow-scrolling: touch;
+}
+html.remote main > .view:not(#view-sites) {
+  overflow-x: clip;
+}
+html.remote nav.side,
+html.remote .app.nav-collapsed nav.side {
+  order: 2;
+  width: 100% !important;
+  min-width: 0 !important;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-inline: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  z-index: 10;
+}
+html.remote .app.nav-collapsed nav.side > .nav-item:not([hidden]),
+html.remote .app.nav-collapsed nav.side > #themeToggle {
+  display: flex !important;
+}
+html.remote nav.side > #brand,
+html.remote nav.side > .grow,
+html.remote nav.side > #navGlow {
+  display: none !important;
+}
+html.remote nav.side .nav-item,
+html.remote nav.side .theme-toggle {
+  flex: 1 1 0;
+  max-width: 132px;
+  width: auto;
+  min-width: 48px;
+  min-height: 50px;
+  height: auto;
+  padding: 6px 4px;
+  margin: 0;
+  border-radius: 12px;
+  gap: 3px;
+  justify-content: center;
+}
+html.remote nav.side .nav-item .nav-text,
+html.remote nav.side .theme-toggle .nav-text {
+  display: block;
+  font-size: 11px;
+  line-height: 1.15;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.remote nav.side .nav-item svg,
+html.remote nav.side .theme-toggle svg {
+  width: 21px;
+  height: 21px;
+}
+html.remote nav.side.has-glow .nav-item.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+html.remote nav.side.has-glow .nav-item.active .nav-text {
+  color: var(--accent-text);
+}
+html.remote nav.side > #pomo {
+  width: auto;
+  margin: 0;
+  flex: 0 0 auto;
+}
+html.remote nav.side #pomo .pomo-idle {
+  min-width: 56px;
+  min-height: 50px;
+  padding: 6px 8px;
+}
+html.remote nav.side #pomo .pomo-ring {
+  width: 44px;
+  height: 44px;
+}
+/* 44px minimum tap targets across interactive controls in remote mode */
+html.remote button,
+html.remote button.small,
+html.remote button.link,
+html.remote .tabs button,
+html.remote #courseTabs button,
+html.remote .set-nav a,
+html.remote .toggle,
+html.remote .lec-grid .lec-go button {
+  min-height: 44px;
+}
+html.remote button.small { padding: 0 14px; font-size: 13px; }
+html.remote button.link { min-width: 44px; padding: 6px 8px; }
+html.remote button.icon,
+html.remote button.small.icon,
+html.remote .read-mark,
+html.remote .card-share {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+}
+html.remote .read-mark:not(.on) { border-color: var(--border); }
+html.remote .task-check {
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin: -6px;
+}
+html.remote input[type=text],
+html.remote input[type=password],
+html.remote input[type=number],
+html.remote input[type=date],
+html.remote select,
+html.remote .course-hero .lecturer input,
+html.remote .course-hero .lecturer select {
+  min-height: 44px;
+  font-size: 16px;
+}
+html.remote .page,
+html.remote .page.wide {
+  padding: 20px 20px 36px;
+  max-width: 100%;
+}
+html.remote #courses.grid,
+html.remote #homeCourses.grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+}
+html.remote .lec-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+}
+html.remote .share-courses {
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+html.remote #courseTabs {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+html.remote #courseTabs::-webkit-scrollbar { display: none; }
+html.remote #courseTabs button { flex: none; }
+html.remote .home-board > *,
+html.remote .course-body > *,
+html.remote .set-layout > *,
+html.remote .info-cols > *,
+html.remote .info-tiles > *,
+html.remote #courses.grid > *,
+html.remote #homeCourses.grid > *,
+html.remote .card,
+html.remote .setting .grow,
+html.remote .head .grow,
+html.remote .lecture,
+html.remote .lecture-main,
+html.remote .friend .grow {
+  min-width: 0;
+  max-width: 100%;
+}
+html.remote .home-board > .card { overflow: hidden; }
+html.remote .deadline { min-height: 56px; }
+html.remote .items li { min-height: 48px; }
+html.remote .set-nav a { padding: 8px 14px; }
+
+/* Tablet widths (768-1280px) under html.remote */
+@media (max-width: 1280px) {
+  html.remote .course-body { grid-template-columns: 1fr; }
+  html.remote .chat { position: static; height: min(70dvh, 560px); }
+  html.remote .set-layout { grid-template-columns: 1fr; }
+  html.remote .set-nav { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; padding: 6px; }
+  html.remote .set-nav::-webkit-scrollbar { display: none; }
+  html.remote .set-nav a { flex: none; white-space: nowrap; }
+}
+
+/* ===== Narrow screens (<= 768px): phones (360-430px) & portrait tablets (768px), remote or desktop narrow ===== */
+@media (max-width: 768px) {
+  html, body { height: 100%; height: 100dvh; max-width: 100vw; overflow: hidden; }
+  .app, .app.nav-collapsed { flex-direction: column; height: 100%; height: 100dvh; }
+  main { order: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: auto; -webkit-overflow-scrolling: touch; }
+  main > .view:not(#view-sites) { overflow-x: clip; }
+  nav.side, .app.nav-collapsed nav.side {
+    order: 2; width: 100% !important; min-width: 0 !important; flex: none;
+    flex-direction: row; align-items: center; justify-content: space-around; gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-inline: 0; border-top: 1px solid var(--border); background: var(--surface); z-index: 10;
+  }
+  .app.nav-collapsed nav.side > .nav-item:not([hidden]),
+  .app.nav-collapsed nav.side > #themeToggle { display: flex !important; }
+  nav.side > #collapseSidebar,
+  nav.side > #brand,
+  nav.side > .grow,
+  nav.side > .nav-label,
+  nav.side > #pomo,
+  nav.side > #moodlePill,
+  nav.side > #aiPill,
+  nav.side > #navGlow,
+  #stoneField { display: none !important; }
+  nav.side .nav-item, nav.side .theme-toggle {
+    flex: 1 1 0; max-width: 120px; width: auto; min-width: 46px; min-height: 50px; height: auto;
+    padding: 6px 2px; margin: 0; border-radius: 12px; gap: 3px; justify-content: center;
+  }
+  nav.side .nav-item .nav-text, nav.side .theme-toggle .nav-text {
+    display: block; font-size: 10.5px; line-height: 1.15; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  nav.side .nav-item svg, nav.side .theme-toggle svg { width: 20px; height: 20px; }
+  nav.side.has-glow .nav-item.active { background: var(--accent-soft); color: var(--accent-text); }
+  nav.side.has-glow .nav-item.active .nav-text { color: var(--accent-text); }
+  nav.side .nav-item .count { display: block; top: 2px; inset-inline-start: 4px; }
+  .nav-sites-menu {
+    position: fixed; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); inset-inline: 12px; z-index: 30;
+    flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px;
+    background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+  }
+  .nav-sites-menu .nav-item { flex: 0 1 auto; min-width: 92px; padding: 8px 10px; }
+
+  /* Tap targets >= 44px on narrow screens */
+  button, button.small, button.link, .tabs button, #courseTabs button, .set-nav a, .toggle, .lec-grid .lec-go button { min-height: 44px; }
+  button.small { padding: 0 14px; font-size: 13px; }
+  button.link { min-width: 44px; padding: 6px 8px; }
+  button.icon, button.small.icon, .read-mark, .card-share { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+  .read-mark:not(.on) { border-color: var(--border); }
+  .task-check { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; margin: -6px; }
+  input[type=text], input[type=password], input[type=number], input[type=date], select,
+  .course-hero .lecturer input, .course-hero .lecturer select { min-height: 44px; font-size: 16px; }
+
+  /* Stacked cards, comfortable spacing, zero horizontal overflow */
+  .page, .page.wide { padding: 16px 14px 28px; max-width: 100%; }
+  .head { margin-bottom: 16px; }
+  .head .grow { min-width: 0; flex-basis: 100%; }
+  .card, .card.pad-lg, .set-card, .home-board > .card { padding: 16px; border-radius: 18px; min-width: 0; max-width: 100%; }
+  .home-board > .card { overflow: hidden; }
+  .card-head { flex-wrap: wrap; gap: 8px; }
+  .home-board, .home-grid, #courses.grid, #homeCourses.grid, .grid, .lec-grid,
+  .share-courses, .info-cols, .info-tips, .set-layout, .provider-cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .home-board > *, .course-body > *, .set-layout > *, .info-cols > *, .info-tiles > *,
+  #courses.grid > *, #homeCourses.grid > *, .lec-grid > * { min-width: 0; max-width: 100%; }
+  .home-board { grid-template-rows: none; }
+  .home-board > .home-tt { grid-row: auto; }
+  .info-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .set-nav { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; padding: 6px; }
+  .set-nav::-webkit-scrollbar { display: none; }
+  .set-nav a { flex: none; white-space: nowrap; padding: 8px 14px; }
+  .set-head h1 { font-size: 26px; }
+  .setting .grow { min-width: 0; }
+  .share-link input { min-width: 0; flex: 1 1 100%; }
+  .friend { flex-wrap: wrap; }
+  .friend .grow { min-width: 0; flex: 1 1 160px; }
+  .set-providers .provider {
+    grid-template-columns: 1fr;
+    grid-template-areas: "ph" "state" "act" "more";
+    gap: 8px;
+  }
+  .set-providers .provider .act { justify-content: flex-start; }
+
+  .course-hero { padding: 20px 16px; border-radius: 20px; }
+  .course-copy { max-width: none; }
+  .course-deco, .course-badge { display: none !important; }
+  .course-hero h1 { font-size: 24px; margin-top: 12px; }
+  .course-hero .course-actions { margin-top: 16px; gap: 8px; }
+  .course-actions .hero-gold, .course-actions .hero-ghost { height: auto; min-height: 44px; padding: 8px 18px; font-size: 14px; }
+  .course-hero .lecturer input, .course-hero .lecturer select { width: auto; max-width: 100%; min-width: 120px; }
+  .course-now { flex-wrap: wrap; padding: 20px 16px 16px; gap: 12px; }
+  .course-now button { width: 100%; }
+  .course-offer { flex-wrap: wrap; padding: 14px 16px; }
+  #courseTabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  #courseTabs::-webkit-scrollbar { display: none; }
+  #courseTabs button { flex: none; padding: 0 12px; font-size: 14px; }
+  .chat { position: static; height: min(70dvh, 520px); min-height: 360px; }
+  .chat-head { flex-wrap: wrap; }
+  .toasts { top: max(12px, env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: none; }
+  .overlay { padding: 12px; }
+  .wizard .content { padding: 18px 16px; }
+  .summary-options { padding: 18px; width: min(560px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; }
+}
+
+/* Phone screens (360-480px) */
+@media (max-width: 480px) {
+  #view-home .hero { padding: 20px 16px; gap: 14px; border-radius: 20px; }
+  #view-home .hero .illus { width: 96px; height: 96px; }
+  #view-home .hero h1 { font-size: 25px; }
+  #view-home .hero .row { margin-top: 16px; }
+  #view-home .hero .row button { flex: 1 1 130px; padding: 8px 16px; }
+  .hero-next { grid-template-columns: auto minmax(0, 1fr); width: 100%; padding: 10px 12px; }
+  .hero-next .hn-when { grid-column: 2; grid-row: 4; justify-self: start; margin-top: 4px; }
+  button:not(.course-card):not(.nav-item):not(.theme-toggle):not(#cardsCard) { white-space: normal; text-align: center; line-height: 1.3; height: auto; }
+  .info-tiles { grid-template-columns: 1fr; }
+  .info-facts > div { grid-template-columns: 1fr; gap: 2px; }
+  #pane-exams .card > .row:first-child { flex-direction: column; }
+  #pane-exams .card > .row:first-child > div:first-child { display: none; }
+  .lec-grid .lecture-head { gap: 0 8px; padding: 14px; }
+  .lec-grid .lecture-head .lec-st { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .lecture-inner { padding: 12px 14px 14px; }
+  .lecture-inner .actions button { flex: 1 1 auto; }
+  .items li { flex-wrap: wrap; gap: 8px; }
+  .items .nm { white-space: normal; overflow-wrap: anywhere; }
+  .rec-row input.ltr, .rec-row [data-name] { max-width: none !important; width: 100%; }
+  .deadline { flex-wrap: wrap; }
+  .deadline .info { flex: 1 1 150px; }
+  .task { flex-wrap: wrap; gap: 10px; }
+  .task-add-opts button { width: 100%; }
+  .setting > select, .setting > input { width: 100% !important; max-width: 100%; }
+  .remote-code { font-size: 28px; }
+}

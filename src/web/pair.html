@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<title>SumIT · חיבור מכשיר</title>
+<style>
+:root {
+  --bg: #f4f5f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f8;
+  --border: #e0e4ee;
+  --text: #111827;
+  --muted: #626d83;
+  --accent: #2563eb;
+  --accent-2: #3b82f6;
+  --accent-hover: #1d4fd0;
+  --accent-soft: #e6eefe;
+  --accent-text: #1c4cc4;
+  --gold: #f7c52d;
+  --bad: #e11d48;
+  --bad-soft: #fde8ee;
+  --shadow: 0 1px 2px rgba(17, 24, 39, .05), 0 14px 36px rgba(17, 24, 39, .09);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0b1019;
+    --surface: #131b2b;
+    --surface-2: #1a2438;
+    --border: #25304a;
+    --text: #edf1f8;
+    --muted: #94a0b8;
+    --accent: #4f8cff;
+    --accent-2: #5fa8ff;
+    --accent-hover: #74a2ff;
+    --accent-soft: #1a2c52;
+    --accent-text: #b5d0ff;
+    --bad: #fb7185;
+    --bad-soft: #3a1622;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 20px 50px rgba(0, 0, 0, .45);
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  min-height: 100%;
+  min-height: 100dvh;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  display: grid;
+  place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+.card {
+  width: min(420px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  padding: 28px 24px 24px;
+}
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 22px;
+}
+.logo {
+  width: 68px;
+  height: 68px;
+  margin-bottom: 14px;
+  filter: drop-shadow(0 10px 24px rgba(31, 100, 216, .28));
+}
+h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+#code {
+  width: 100%;
+  height: 60px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 700 30px/1 "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.28em;
+  text-align: center;
+  direction: ltr;
+  outline: none;
+  transition: border-color .18s, box-shadow .18s, background .18s;
+}
+#code::placeholder {
+  color: var(--muted);
+  opacity: .35;
+}
+#code:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+button {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+  font: 700 16px/1 inherit;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, .3);
+  transition: background .18s, transform .12s, opacity .18s;
+}
+button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+button:active:not(:disabled) {
+  transform: scale(.985);
+}
+button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.err {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.err[hidden] {
+  display: none;
+}
+.help {
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.help b {
+  display: block;
+  color: var(--text);
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.help ol {
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.75;
+}
+.help strong {
+  color: var(--text);
+}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 512 512" role="img" aria-label="SumIT">
+      <defs>
+        <linearGradient id="p-tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#123a7a"/><stop offset=".55" stop-color="#0f2a5c"/><stop offset="1" stop-color="#0b1d3d"/></linearGradient>
+        <linearGradient id="p-left" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2f8fe8"/><stop offset="1" stop-color="#1f64d8"/></linearGradient>
+        <linearGradient id="p-right" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#38c6f4"/><stop offset="1" stop-color="#1ea0e6"/></linearGradient>
+        <linearGradient id="p-top" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4f8ff"/><stop offset="1" stop-color="#cfe2ff"/></linearGradient>
+      </defs>
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#p-tile)"/>
+      <g stroke="#0b1d3d" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M258 84 L100 156 L256 230 L414 150 Z" fill="url(#p-top)"/>
+        <path d="M100 156 L256 230 L256 430 L108 360 Z" fill="url(#p-left)"/>
+        <path d="M256 230 L414 150 L404 352 L256 430 Z" fill="url(#p-right)"/>
+        <path d="M262 236 C 330 280, 352 340, 318 392 C 302 414, 282 424, 262 430 Z" fill="#7dd3fc" stroke-width="7"/>
+      </g>
+      <text x="180" y="356" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="168" fill="#fff" stroke="#0b1d3d" stroke-width="6" paint-order="stroke">S</text>
+      <text x="196" y="180" text-anchor="middle" font-family="Cambria Math, Segoe UI, serif" font-weight="700" font-size="62" fill="#0b1d3d" transform="rotate(-6 196 160)">Σ</text>
+      <g transform="translate(300 122) rotate(-10)">
+        <path d="M-58 0 L0 -26 L58 0 L0 26 Z" fill="#f7c52d" stroke="#0b1d3d" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M-32 12 V34 Q0 50 32 34 V12 L0 26 Z" fill="#f7c52d" stroke="#0b1d3d" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M-50 4 V36" stroke="#0b1d3d" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="-50" cy="40" r="6" fill="#0b1d3d"/>
+      </g>
+      <text x="362" y="372" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="58" fill="#fff" stroke="#0b1d3d" stroke-width="5" paint-order="stroke" transform="rotate(-24 362 352)">IT</text>
+    </svg>
+    <h1>חיבור ל-SumIT</h1>
+    <p class="lead">הזן את קוד החיבור מהמחשב כדי לפתוח את הקורסים והסיכומים שלך.</p>
+  </div>
+
+  <form id="pairForm" novalidate>
+    <label for="code">
+      קוד חיבור (6 ספרות)
+      <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="12" placeholder="000000" dir="ltr" autofocus required>
+    </label>
+    <div id="err" class="err" role="alert" aria-live="polite" hidden></div>
+    <button type="submit" id="submitBtn">התחבר</button>
+  </form>
+
+  <section class="help" aria-label="איפה מוצאים את הקוד">
+    <b>איפה מוצאים את הקוד במחשב?</b>
+    <ol>
+      <li>פתח את <strong>SumIT</strong> במחשב.</li>
+      <li>היכנס אל <strong>הגדרות › גישה מהטלפון והטאבלט</strong>.</li>
+      <li>הפעל את הגישה ולחץ על <strong>"קוד חיבור חדש"</strong>.</li>
+    </ol>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  const form = document.getElementById('pairForm');
+  const input = document.getElementById('code');
+  const btn = document.getElementById('submitBtn');
+  const err = document.getElementById('err');
+  let busy = false;
+
+  function showError(msg) {
+    err.textContent = msg;
+    err.hidden = !msg;
+  }
+
+  input.addEventListener('input', () => {
+    const clean = input.value.replace(/\D+/g, '').slice(0, 6);
+    if (input.value !== clean) input.value = clean;
+    if (clean.length > 0 && !err.hidden) showError('');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const code = input.value.replace(/\D+/g, '').slice(0, 6);
+    input.value = code;
+    if (code.length !== 6) {
+      showError('יש להזין קוד בן 6 ספרות.');
+      input.focus();
+      return;
+    }
+
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = 'מתחבר...';
+    showError('');
+
+    try {
+      const res = await fetch('/api/pair', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      let data = null;
+      try { data = await res.json(); } catch (parseErr) { }
+      if (res.ok && data && data.ok) {
+        location.replace('/');
+        return;
+      }
+      if (res.status === 429 || (data && data.locked)) {
+        showError('יותר מדי ניסיונות שגויים. החיבור ננעל ל-10 דקות.');
+      } else if (data && typeof data.error === 'string' && data.error.trim()) {
+        showError(data.error.trim());
+      } else {
+        showError('הקוד שגוי או שפג תוקפו. בקש קוד חדש במחשב ונסה שוב.');
+      }
+    } catch (netErr) {
+      showError('אין תקשורת עם המחשב. ודא ש-SumIT פתוח במחשב וש-Tailscale מחובר.');
+    }
+
+    busy = false;
+    btn.disabled = false;
+    btn.textContent = 'התחבר';
+    input.focus();
+    input.select();
+  });
+})();
+</script>
+</body>
+</html>

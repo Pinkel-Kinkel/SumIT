@@ -2,13 +2,14 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DEMO = new URLSearchParams(location.search).has('demo');
+const isRemote = () => document.documentElement.classList.contains('remote');
 let host = null;
 const send = (m) => { if(m.course && ['chat','chatCheck'].includes(m.type)) {const r=runtimeFor(m.course);r.chatBusy=r.chatBusy||{};r.chatBusy[m.scope||'course']=true;} return host && host.postMessage(m); };
 
 const S = {
   settings: {}, moodle: 'checking', ai: null, courses: null, events: null, userName: '',
   course: null, sections: [], local: null, notability: null, open: new Set(), tab: 'lessons',
-  chatBusy: false, chatHidden: true, view: 'home', site: 'moodle', jobs: new Map(), ready: { settings: false, ai: false }, theme: 'system'
+  chatBusy: false, chatHidden: true, view: 'home', site: 'moodle', jobs: new Map(), ready: { settings: false, ai: false }, theme: 'system', remote: null
 };
 
 // Runtime belongs to the course, not to whichever course happens to be visible.
@@ -245,7 +246,11 @@ function show(view) {
   }
   if (view === 'home') renderHome();
   if (view === 'tasks') renderTasks($('tasksPage'), false);
-  if (view === 'settings' && window.renderStoneField) setTimeout(renderStoneField, 120); else { const sf = document.getElementById('stoneField'); if (sf) sf.remove(); }
+  if (view === 'settings') {
+    if (!isRemote()) send({ type: 'remoteState' });
+    if (!isRemote() && window.renderStoneField) setTimeout(renderStoneField, 120);
+    else { const sf = document.getElementById('stoneField'); if (sf) sf.remove(); }
+  } else { const sf = document.getElementById('stoneField'); if (sf) sf.remove(); }
   if (view === 'courses' && !S.courses) loadCourses();
 }
 document.querySelectorAll('.nav-item[data-view]').forEach(n => n.onclick = () => show(n.dataset.view));
@@ -414,9 +419,9 @@ function shareCourseDialog(c) {
   const on = isSharedCourse(c.name);
   const ov = h(`<div class="overlay share-dlg"><div class="card pad-lg"><h2>שיתוף: <span dir="auto"></span></h2>
     <label class="share-course big"><div class="grow"><b>שתף את הסיכומים של הקורס</b><small class="muted">כל סיכום שתסיים בקורס הזה עולה לתיקייה שלך ב-OneDrive. רק מי שתוסיף לתיקייה יראה אותם.</small></div><span class="toggle"><input type="checkbox" ${on ? 'checked' : ''}><span class="switch"></span></span></label>
-    <button class="soft" style="width:100%;margin-top:10px" data-open><span data-ic="folder"></span>פתח את התיקייה ובחר עם מי לשתף</button>
-    <div class="or"><span>או</span></div>
-    <button class="ghost" style="width:100%" data-zip><span data-ic="download"></span>שמור את כל הקורס כקובץ ZIP לשליחה</button>
+    <button class="soft pc-only" style="width:100%;margin-top:10px" data-open><span data-ic="folder"></span>פתח את התיקייה ובחר עם מי לשתף</button>
+    <div class="or pc-only"><span>או</span></div>
+    <button class="ghost pc-only" style="width:100%" data-zip><span data-ic="download"></span>שמור את כל הקורס כקובץ ZIP לשליחה</button>
     <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="primary" data-c>סגור</button></div></div></div>`);
   ov.querySelector('h2 span').textContent = c.name;
   icons(ov);
@@ -432,8 +437,9 @@ function shareCourseDialog(c) {
   const links = [...nav.querySelectorAll('a')];
   links.forEach(a => a.onclick = (e) => { e.preventDefault(); const t = document.querySelector(a.getAttribute('href')); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const mark = () => {
-    let cur = links[0];
-    for (const a of links) { const t = document.querySelector(a.getAttribute('href')); if (t && t.getBoundingClientRect().top < 160) cur = a; }
+    const visible = links.filter(a => a.offsetParent);
+    let cur = visible[0];
+    for (const a of visible) { const t = document.querySelector(a.getAttribute('href')); if (t && t.getBoundingClientRect().top < 160) cur = a; }
     links.forEach(a => a.classList.toggle('active', a === cur));
   };
   $('main').addEventListener('scroll', () => { if (S.view === 'settings') mark(); }, { passive: true });
@@ -463,10 +469,10 @@ function connectMoodle() { S.moodle = 'connecting'; renderStatus(); send({ type:
 function renderBanners() {
   const b = $('banners'); b.innerHTML = '';
   if (S.prep) b.append(bannerEl(`מכין את הקורסים שלך ברקע · ${S.prep.done + 1} מתוך ${S.prep.total}: ${esc(S.prep.course || '')}`, 'לקורסים', () => show('courses')));
-  if (S.updateReady) b.append(bannerEl(`גרסה ${esc(S.updateReady)} מוכנה`, 'הפעל מחדש עכשיו', () => send({ type: 'restartForUpdate' })));
-  else if (S.update && S.update.progress) b.append(bannerEl(esc(S.update.progress), S.update.error ? 'לדף ההורדה' : '...', () => S.update.error && send({ type: 'openLink', url: S.update.url }), S.update.error ? 'warn' : ''));
+  if (S.updateReady) b.append(bannerEl(`גרסה ${esc(S.updateReady)} מוכנה`, 'הפעל מחדש עכשיו', () => send({ type: 'restartForUpdate' }), 'pc-only'));
+  else if (S.update && S.update.progress) b.append(bannerEl(esc(S.update.progress), S.update.error ? 'לדף ההורדה' : '...', () => S.update.error && send({ type: 'openLink', url: S.update.url }), S.update.error ? 'warn pc-only' : 'pc-only'));
   else if (S.update && S.dismissedUpdate !== S.update.version) {
-    const notice = bannerEl(`גרסה חדשה זמינה: ${esc(S.update.version)}`, S.update.canAuto ? 'הורד והתקן בסגירה' : 'להורדה', () => S.update.canAuto ? send({ type: 'installUpdate' }) : send({ type: 'openLink', url: S.update.url }));
+    const notice = bannerEl(`גרסה חדשה זמינה: ${esc(S.update.version)}`, S.update.canAuto ? 'הורד והתקן בסגירה' : 'להורדה', () => S.update.canAuto ? send({ type: 'installUpdate' }) : send({ type: 'openLink', url: S.update.url }), 'pc-only');
     const later = h('<button class="small ghost">לא עכשיו</button>'); later.onclick = () => { S.dismissedUpdate = S.update.version; renderBanners(); }; notice.append(later); b.append(notice);
   }
   if (S.ai && !S.ai.ready && !S.ai.setup) b.append(bannerEl('חבר את המנוע החכם כדי לסכם שיעורים ולשאול שאלות', 'חבר עכשיו', () => openWizard(1), 'warn'));
@@ -649,7 +655,7 @@ function renderTimetable() {
     renderNextUp(); renderStats();
     const e = h(`<div class="empty" style="border:none;padding:10px">${ART.calendar().replace('<svg', '<svg class="art"')}<b>הוסף את המערכת ואת לוח המבחנים</b>
       ${instTechnion() ? 'ב-CheeseFork בונים את המערכת ושומרים אותה כקובץ (PDF או תמונה) בתיקייה "מערכת שעות". אחר כך לוחצים כאן "עדכן מערכת".' : 'בפורטל מידע אישי: במערכת שעות בוחרים "מבנה יומן" ולוחצים "שמור את הדף כ-PDF", ואותו הדבר ב"לוח בחינות". הקבצים נשמרים לבד, ואחר כך לוחצים כאן "עדכן מערכת".'}
-      <div class="row"><button class="primary" data-p>${instTechnion() ? 'פתח את CheeseFork' : 'פתח את הפורטל'}</button><button class="soft" data-i><span data-ic="refresh"></span>עדכן מערכת</button></div></div>`);
+      <div class="row"><button class="primary pc-only" data-p>${instTechnion() ? 'פתח את CheeseFork' : 'פתח את הפורטל'}</button><button class="soft pc-only" data-i><span data-ic="refresh"></span>עדכן מערכת</button></div></div>`);
     e.querySelector('[data-p]').onclick = () => { setSaveTarget('', ''); openSite('portal'); };
     e.querySelector('[data-i]').onclick = () => send({ type: 'importTimetable', fromFolder: true });
     box.append(e);
@@ -959,7 +965,7 @@ $('refreshCourses').onclick = loadCourses;
 const isManual = () => !!(S.course && S.course.manual);
 // A course that is not from Moodle (a course from the internet, for example): only a name; it gets a folder to put files in.
 $('addCourse').onclick = () => {
-  const ov = h(`<div style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:grid;place-items:center"><form class="card pad-lg" style="width:min(440px,92vw)"><h2 style="margin-top:0">הוסף קורס</h2><p class="muted">לקורס שאינו מ-Moodle, למשל קורס מהאינטרנט. אני יוצר לו תיקייה, ושם אפשר להוסיף הקלטות, מצגות ושיעורי בית מהמחשב. אחר כך אפשר לבנות ממנו סיכומים כמו בכל קורס.</p><input name="name" placeholder="שם הקורס" style="width:100%" autocomplete="off"><div class="row" style="margin-top:14px;justify-content:flex-end"><button type="button" class="ghost" data-c>ביטול</button><button class="primary">הוסף</button></div><div class="row" style="margin-top:12px"><button type="button" class="soft small" data-zip>מקובץ ZIP של חבר</button></div></form></div>`);
+  const ov = h(`<div style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:grid;place-items:center"><form class="card pad-lg" style="width:min(440px,92vw)"><h2 style="margin-top:0">הוסף קורס</h2><p class="muted">לקורס שאינו מ-Moodle, למשל קורס מהאינטרנט. אני יוצר לו תיקייה, ושם אפשר להוסיף הקלטות, מצגות ושיעורי בית מהמחשב. אחר כך אפשר לבנות ממנו סיכומים כמו בכל קורס.</p><input name="name" placeholder="שם הקורס" style="width:100%" autocomplete="off"><div class="row" style="margin-top:14px;justify-content:flex-end"><button type="button" class="ghost" data-c>ביטול</button><button class="primary">הוסף</button></div><div class="row pc-only" style="margin-top:12px"><button type="button" class="soft small" data-zip>מקובץ ZIP של חבר</button></div></form></div>`);
   ov.querySelector('[data-zip]').onclick = () => { send({ type: 'importCourseZip' }); ov.remove(); };
   const close = () => ov.remove();
   ov.querySelector('[data-c]').onclick = close;
@@ -1073,13 +1079,13 @@ function nextLecture() {
 function lectureLinkRow(onAdded, lectureNum) {
   const row = h(`<div class="row wrap"><span class="muted">הרצאה</span><input type="number" min="1" max="200" style="width:76px;height:42px;padding:0 10px;border-radius:11px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit">
     <input type="text" data-name placeholder="שם ההקלטה (שם הקובץ)"><input type="text" class="ltr" placeholder="https://...zoom.us/rec/..." style="max-width:360px"><button class="soft" data-dl>הורד</button>
-    <span class="muted">או</span><button type="button" class="ghost" data-pc><span data-ic="plus"></span>הקלטה מהמחשב</button></div>`);
+    <span class="muted pc-only">או</span><button type="button" class="ghost pc-only" data-pc><span data-ic="plus"></span>הקלטה מהמחשב</button></div>`);
   const num = row.querySelector('input[type=number]'), link = row.querySelector('input.ltr');
   num.value = lectureNum || nextLecture(); num.disabled = !!lectureNum;
   row.querySelector('[data-name]').value = 'הרצאה מספר ' + num.value;
   if (lectureNum) {
     // Go to the lecture on the Zoom site (through Moodle), open the recording and copy its link from there.
-    const go = h('<button type="button" class="link">פתח את ההקלטות ב-Zoom כדי להעתיק קישור</button>');
+    const go = h('<button type="button" class="link pc-only">פתח את ההקלטות ב-Zoom כדי להעתיק קישור</button>');
     go.onclick = () => lectureSource(lectureNum, 'moodle');
     row.append(go);
   }
@@ -1465,11 +1471,11 @@ function fillLecture(el, s) {
   topRec.onclick = (e) => { e.stopPropagation(); recRow(); };
   top.append(topRec);
 
-  if (!isManual()) btn('book', 'מצגות וחומר מה-Moodle', hasMaterial ? 'done' : 'soft', () => lectureSource(s.num, 'moodle', 'slides'));
-  if (!isManual()) btn('exam', 'שיעורי בית ופתרונות מה-Moodle', hasHomework ? 'done' : 'soft', () => lectureSource(s.num, 'moodle', 'homework'));
-  if (!instTechnion() && !isManual()) btn('book', 'חומר מ-CS24', 'ghost', () => lectureSource(s.num, 'cs24', 'slides'));
-  btn('plus', 'קבצים מהמחשב', 'ghost', () => send({ type: 'addFiles', course: course.name, folder: String(s.num), kind: '' }));
-  btn('plus','סיכום של חבר (ZIP / OneDrive)','soft',()=>showSummaryImport(course.name,s.num));
+  if (!isManual()) btn('book', 'מצגות וחומר מה-Moodle', hasMaterial ? 'done pc-only' : 'soft pc-only', () => lectureSource(s.num, 'moodle', 'slides'));
+  if (!isManual()) btn('exam', 'שיעורי בית ופתרונות מה-Moodle', hasHomework ? 'done pc-only' : 'soft pc-only', () => lectureSource(s.num, 'moodle', 'homework'));
+  if (!instTechnion() && !isManual()) btn('book', 'חומר מ-CS24', 'ghost pc-only', () => lectureSource(s.num, 'cs24', 'slides'));
+  btn('plus', 'קבצים מהמחשב', 'ghost pc-only', () => send({ type: 'addFiles', course: course.name, folder: String(s.num), kind: '' }));
+  btn('plus','סיכום של חבר (ZIP / OneDrive)','soft pc-only',()=>showSummaryImport(course.name,s.num));
   (L.sharedSummaries||[]).forEach(item=>btn('book','סיכום חבר: '+item.title,'soft',()=>openViewer(item.path,item.title,'',s.num)));
   // The main thing per lecture: the summary with the homework (how to answer, and where each question comes from).
   if (s.aiBusy) btn('x', 'עצור', 'danger', () => send({ type: 'cancelAi', key: `sum|${course.name}|${s.num}` }));
@@ -1481,7 +1487,7 @@ function fillLecture(el, s) {
     btn('refresh', 'בנה מחדש מההתחלה', 'ghost', () => requestLectureSummary(course, s, true), s.busy);
   } else if (s.num > 0) btn('sparkles', 'צור סיכום PDF של ההרצאה', L.files || L.transcripts ? 'primary' : 'soft',
     () => requestLectureSummary(course, s), s.busy || !(L.files || L.transcripts));
-  if (L.exists) btn('folder', 'תיקייה', 'ghost', () => send({ type: 'openPath', path: L.dir }));
+  if (L.exists) btn('folder', 'תיקייה', 'ghost pc-only', () => send({ type: 'openPath', path: L.dir }));
 
   // Notebooks come from the student's own app: they export a PDF into the lecture's folder in OneDrive and it is noticed there.
   const hint = el.querySelector('.notebook-hint'); hint.innerHTML = '';
@@ -1642,8 +1648,8 @@ function renderExams() {
   const acts = card.querySelector('#examActs');
   const add = (ic, t, cls, fn, dis) => { const b = h(`<button class="${cls}"><span data-ic="${ic}"></span>${t}</button>`); b.onclick = fn; b.disabled = !!dis; acts.append(b); };
   if (!isManual()) add('download', 'הורד את כל המבחנים' + (instTechnion() ? ' מה-Moodle' : ' (Moodle ו-CS24)'), 'primary', () => downloadMoodle('exams'), runtimeFor(S.course.name).operations.get('exams'));
-  add('plus', 'הוסף מבחנים מהמחשב', 'ghost', () => send({ type: 'addFiles', course: S.course.name, folder: 'מבחנים' }));
-  if (L.exams) add('folder', 'תיקיית המבחנים', 'ghost', () => send({ type: 'openPath', path: L.dir + '\\מבחנים' }));
+  add('plus', 'הוסף מבחנים מהמחשב', 'ghost pc-only', () => send({ type: 'addFiles', course: S.course.name, folder: 'מבחנים' }));
+  if (L.exams) add('folder', 'תיקיית המבחנים', 'ghost pc-only', () => send({ type: 'openPath', path: L.dir + '\\מבחנים' }));
   add('sparkles', busy ? 'עובד על זה...' : (L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'), 'primary', () => { S.examBusy = true; send({ type: 'examPrep', course: S.course.name }); renderExams(); }, busy || !L.exams);
   if (L.examPrep) add('book', 'דף ההכנה למבחן', 'primary', () => openViewer(L.examPrep, 'הכנה למבחן · ' + S.course.name, '', null));
   if (L.lecturerProfile) add('user', 'פרופיל המרצה', '', () => send({ type: 'openPath', path: L.lecturerProfile }));
@@ -1651,7 +1657,7 @@ function renderExams() {
 
 // Notability's own site inside the app: sign in once, open a note, and "Export as PDF" saves it into this course.
 function notabilityWebButton() {
-  const card = h(`<div class="card" style="margin-top:14px"><div class="row" style="gap:14px"><span class="ic other" data-ic="note"></span>
+  const card = h(`<div class="card pc-only" style="margin-top:14px"><div class="row" style="gap:14px"><span class="ic other" data-ic="note"></span>
     <div class="grow"><b>או ישר מהחשבון שלך ב-Notability</b><div class="muted" style="font-size:12.5px">פותחים את Notability בתוך האפליקציה ומתחברים לחשבון. כל מחברת שמייצאים ל-PDF נשמרת לבד בתיקיית המחברת של הקורס.</div></div>
     <button class="primary">פתח את Notability</button></div></div>`);
   card.querySelector('button').onclick = () => { $('dlCourse').value = S.course.name; $('dlFolder').value = 'מחברת'; syncDownloadTarget(); openSite('notability'); };
@@ -1780,9 +1786,9 @@ function renderJob(j) {
   bar.querySelector('i').style.width = j.progress < 0 ? '' : j.progress + '%';
   const b = el.querySelector('.job-buttons'); b.innerHTML = '';
   const btn = (label, fn, cls = 'small') => { const x = h(`<button class="${cls}">${label}</button>`); x.onclick = fn; b.append(x); };
-  if (j.hasVideo) btn(IC.play + 'נגן', () => send({ type: 'openFile', id: j.id, which: 'video' }));
-  if (j.hasTranscript) btn(IC.file + 'תמלול', () => send({ type: 'openFile', id: j.id, which: 'transcript' }));
-  if (j.hasVideo || j.hasTranscript) btn(IC.folder, () => send({ type: 'showFile', id: j.id }), 'small icon');
+  if (j.hasVideo) btn(IC.play + 'נגן', () => send({ type: 'openFile', id: j.id, which: 'video' }), 'small pc-only');
+  if (j.hasTranscript) btn(IC.file + 'תמלול', () => send({ type: 'openFile', id: j.id, which: 'transcript' }), 'small pc-only');
+  if (j.hasVideo || j.hasTranscript) btn(IC.folder, () => send({ type: 'showFile', id: j.id }), 'small icon pc-only');
   if (j.state === 'failed') btn(IC.refresh + 'נסה שוב', () => send({ type: 'retry', id: j.id }));
   if (j.state === 'done' || j.state === 'failed') btn(IC.x, () => { send({ type: 'remove', id: j.id }); el.remove(); S.jobs.delete(j.id); refreshJobs(); }, 'small icon ghost');
   S.jobs.set(j.id, j);
@@ -1812,6 +1818,10 @@ function jobLog(id, line) {
 // ---------- Sites ----------
 // A lecture summary inside the app: the page, with a way back to the lecture, to the chat and to the PDF.
 function openViewer(path, title, pdf, lec) {
+  if (isRemote()) {
+    if (path) send({ type: 'viewFile', path });
+    return;
+  }
   S.viewer = { path, title, pdf, lec };
   $('summaryChat').hidden = true;
   $('viewerShareNote').hidden = true;
@@ -1856,6 +1866,11 @@ function summaryShareStatus(m) {
 $('siteBackCourse').onclick = () => { S.viewer = null; show('course'); };
 
 function openSite(site, url) {
+  if (isRemote()) {
+    if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener');
+    else toast('זמין רק במחשב');
+    return;
+  }
   $('summaryChat').hidden = true;
   $('viewerShareNote').hidden = true;
   if (window.stonesHook) window.stonesHook({ type: 'openSite', site });
@@ -1868,7 +1883,7 @@ function openSite(site, url) {
   if (url) { const target = url; setTimeout(() => send({ type: 'siteNavigate', url: target }), 300); }
 }
 function placeSite(navigate) {
-  if (S.view !== 'sites') return;
+  if (isRemote() || S.view !== 'sites') return;
   const r = $('siteHost').getBoundingClientRect();
   const m = { x: r.left, y: r.top, w: r.width, h: r.height, vw: window.innerWidth };
   if (navigate && S.viewer) send(Object.assign({ type: 'viewFile', path: S.viewer.path }, m));
@@ -1943,7 +1958,7 @@ const BG_PRESETS = [['#f59e0b', '#ec4899'], ['#6366f1', '#8b5cf6'], ['#0ea5e9', 
 $('changeBg').onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector('.bg-pop'); if (old) { old.remove(); return; }
-  const pop = h('<div class="bg-pop"><b>רקע לקורס</b><div class="sw"></div><div class="row"><button class="soft small" data-img>תמונה מהמחשב</button><button class="ghost small" data-reset>ברירת מחדל</button></div></div>');
+  const pop = h('<div class="bg-pop"><b>רקע לקורס</b><div class="sw"></div><div class="row"><button class="soft small pc-only" data-img>תמונה מהמחשב</button><button class="ghost small" data-reset>ברירת מחדל</button></div></div>');
   BG_PRESETS.forEach(([a, b]) => { const s = h('<button class="swatch" title="בחר"></button>'); s.style.background = `linear-gradient(135deg, ${a}, ${b})`; s.onclick = () => { send({ type: 'setCourseBackground', course: S.course.name, mode: 'color', colors: a + ',' + b }); pop.remove(); }; pop.querySelector('.sw').append(s); });
   pop.querySelector('[data-img]').onclick = () => { send({ type: 'setCourseBackground', course: S.course.name, mode: 'image' }); pop.remove(); };
   pop.querySelector('[data-reset]').onclick = () => { send({ type: 'setCourseBackground', course: S.course.name, mode: 'reset' }); pop.remove(); };
@@ -2030,6 +2045,89 @@ $('themeToggle').onclick = () => {
 };
 [['optSync', 'autoSync'], ['optRec', 'autoRecordings'], ['optUpdate', 'autoUpdate'], ['optFallback', 'autoFallback'], ['optPdfDark', 'pdfDark']].forEach(([id, name]) =>
   $(id).onchange = () => send({ type: 'setOption', name, value: $(id).checked }));
+
+// ---------- Remote access (phone / tablet via Tailscale) ----------
+function copyText(text) {
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('הכתובת הועתקה'), () => fallbackCopy(text));
+  } else fallbackCopy(text);
+}
+function fallbackCopy(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    document.body.append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    toast('הכתובת הועתקה');
+  } catch (e) { toast('לא הצלחתי להעתיק. אפשר לסמן ולהעתיק ידנית.', { error: true }); }
+}
+function renderRemoteSettings() {
+  if (!$('set-remote')) return;
+  const r = S.remote || { on: false, url: '', code: '', codeMinutes: 0, devices: 0, tailscale: 'ok', error: '' };
+  const ts = r.tailscale || 'ok';
+  const errText = (r.error || '').trim();
+  const hasErr = ts === 'error' || (ts === 'ok' && !!errText);
+  $('remoteToggle').checked = !!r.on;
+
+  const chip = $('remoteChip');
+  if (ts === 'missing') { chip.className = 'chip warn'; chip.textContent = 'Tailscale לא מותקן'; }
+  else if (ts === 'loggedOut') { chip.className = 'chip warn'; chip.textContent = 'Tailscale לא מחובר'; }
+  else if (hasErr) { chip.className = 'chip bad'; chip.textContent = 'שגיאה'; }
+  else if (r.on) { chip.className = 'chip ok'; chip.textContent = 'פעיל'; }
+  else { chip.className = 'chip'; chip.textContent = 'כבוי'; }
+
+  const help = $('remoteHelp');
+  help.innerHTML = '';
+  help.classList.toggle('is-error', hasErr);
+  if (ts === 'missing') {
+    help.hidden = false;
+    help.append(h(`<div><b>Tailscale לא מותקן במחשב</b>
+      <p>כדי לפתוח את SumIT מהטלפון ומהטאבלט בצורה מאובטחת, מתקינים את Tailscale (בחינם):</p>
+      <ol>
+        <li>התקן את Tailscale במחשב מ-<b>tailscale.com</b> והתחבר לחשבון שלך.</li>
+        <li>התקן את Tailscale גם בטלפון ובטאבלט והתחבר לאותו חשבון.</li>
+        <li>לחץ "בדוק שוב" והפעל את הגישה מרחוק.</li>
+      </ol>
+      <div class="row" style="margin-top:10px"><button type="button" class="soft small" data-recheck><span data-ic="refresh"></span>בדוק שוב</button></div></div>`));
+  } else if (ts === 'loggedOut') {
+    help.hidden = false;
+    help.append(h(`<div><b>Tailscale לא מחובר לחשבון במחשב</b>
+      <p>פתח את Tailscale מהסמל בשורת המשימות ליד השעון והתחבר לחשבון שלך (אותו חשבון שבטלפון ובטאבלט), ואז לחץ "בדוק שוב".</p>
+      <div class="row" style="margin-top:10px"><button type="button" class="soft small" data-recheck><span data-ic="refresh"></span>בדוק שוב</button></div></div>`));
+  } else if (hasErr) {
+    help.hidden = false;
+    const box = h(`<div><b>בעיה בהפעלת הגישה מרחוק</b><p data-err></p><div class="row" style="margin-top:10px"><button type="button" class="soft small" data-recheck><span data-ic="refresh"></span>בדוק שוב</button></div></div>`);
+    box.querySelector('[data-err]').textContent = errText || 'לא הצלחתי להתחבר אל Tailscale. ודא ש-Tailscale פועל במחשב ונסה שוב.';
+    help.append(box);
+  } else {
+    help.hidden = true;
+  }
+  const recheck = help.querySelector('[data-recheck]');
+  if (recheck) recheck.onclick = () => send({ type: 'remoteState' });
+
+  $('remoteUrlRow').hidden = !(r.on && r.url);
+  $('remoteUrl').textContent = r.url || '';
+
+  $('remoteCodeRow').hidden = !r.on;
+  const code = String(r.code || '').trim();
+  $('remoteCodeBox').hidden = !code;
+  $('remoteCode').textContent = code;
+  const mins = Number(r.codeMinutes);
+  $('remoteCodeValid').textContent = !code ? '' : mins === 1 ? 'תקף לדקה אחת · שימוש חד-פעמי' : mins > 1 ? `תקף ל-${mins} דקות · שימוש חד-פעמי` : 'לשימוש חד-פעמי';
+
+  const devices = Math.max(0, Number(r.devices) || 0);
+  $('remoteDevicesRow').hidden = !(r.on || devices > 0);
+  $('remoteDevicesText').textContent = devices === 0 ? 'אין מכשירים מחוברים' : devices === 1 ? 'מכשיר אחד מחובר' : `${devices} מכשירים מחוברים`;
+  $('remoteForget').disabled = devices === 0;
+}
+if ($('remoteToggle')) $('remoteToggle').onchange = () => send({ type: 'remoteSet', on: $('remoteToggle').checked });
+if ($('remoteCopyUrl')) $('remoteCopyUrl').onclick = () => copyText((S.remote && S.remote.url) || $('remoteUrl').textContent);
+if ($('remoteNewCode')) $('remoteNewCode').onclick = () => send({ type: 'remoteNewCode' });
+if ($('remoteForget')) $('remoteForget').onclick = () => send({ type: 'remoteForget' });
 
 // ---------- First-run setup ----------
 let wizStep = 0, wizPoll = null;
@@ -2345,6 +2443,10 @@ function onMessage(m) {
       } else if (m.state === 'failed') { strip.hidden = true; toast(`השמירה של ${m.name || 'הקובץ'} נכשלה`, { error: true }); }
       break;
     }
+    case 'remote':
+      S.remote = m;
+      renderRemoteSettings();
+      break;
   }
 }
 
@@ -2432,7 +2534,7 @@ function examsIntroCard() {
   const row = c.querySelector('[data-b]');
   const add = (ic, t, cls, fn) => { const b = h(`<button class="${cls}"><span data-ic="${ic}"></span>${t}</button>`); b.onclick = fn; row.append(b); };
   if (!isManual()) add('download', 'הורד את כל המבחנים' + (instTechnion() ? ' מה-Moodle' : ' (Moodle ו-CS24)'), 'primary', () => downloadMoodle('exams'));
-  add('plus', 'מהמחשב', 'ghost', () => send({ type: 'addFiles', course: S.course.name, folder: 'מבחנים' }));
+  add('plus', 'מהמחשב', 'ghost pc-only', () => send({ type: 'addFiles', course: S.course.name, folder: 'מבחנים' }));
   add('x', 'אין לי עכשיו - דלג', 'ghost', () => send({ type: 'skipExams', course: S.course.name }));
   return c;
 }
@@ -2471,7 +2573,7 @@ function lectureCalendarEditor() {
   const box = h(`<details class="card pad-lg" style="margin-bottom:14px"><summary>תאריכי ההרצאות וחופשות (בשביל להציע תאריך לכל הרצאה)</summary><form>
     <p class="muted">בחר את תאריך ההרצאה הראשונה. האפליקציה תציע תאריך לכל הרצאה לפי הימים של הקורס במערכת השעות שלך (אחת בשבוע, או כמה), ותדלג על החופשות. ההצעה אפשר לתקן בכל הרצאה, והיא לא מועד הגשה.</p>
     <p class="muted" data-tt></p>
-    <div class="row wrap" style="margin:6px 0"><button type="button" class="soft small" data-readcal>קרא תחילת סמסטר וחגים מאתר HIT</button><span class="muted" data-ac></span></div>
+    <div class="row wrap pc-only" style="margin:6px 0"><button type="button" class="soft small" data-readcal>קרא תחילת סמסטר וחגים מאתר HIT</button><span class="muted" data-ac></span></div>
     <label>ההרצאה הראשונה <input name="first" type="date"></label>
     <input name="holidays" type="hidden">
     <div class="holiday-box"><b>חופשות וימי ביטול</b>

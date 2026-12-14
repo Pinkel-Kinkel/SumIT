@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.82";
+    public const string Version = "1.0.83";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -127,6 +127,7 @@ partial class HitStudent : Form
         FormClosing += delegate
         {
             shuttingDown = true;
+            StopRemoteAccessOnClose();
             CancelAgyLogin();
             foreach (var p in aiRuns.Values.ToList()) KillTree(p);
             foreach (var p in helperRuns.ToList()) KillTree(p);
@@ -254,6 +255,7 @@ partial class HitStudent : Form
         if (rebuildJobs.Count > 0) { await RunRebuild(); return; }
         statusTimer.Start();
         CheckForUpdate();
+        if (Bool(settings, "remoteAccess")) StartRemoteAccessOnLaunch();
     }
 
     // ---------- Settings ----------
@@ -283,6 +285,8 @@ partial class HitStudent : Form
         foreach (string opt in new[] { "autoSync", "autoRecordings", "autoUpdate", "autoFallback", "pdfDark" })
             if (!settings.ContainsKey(opt)) settings[opt] = opt == "autoFallback";   // pdfDark: off
         settings["autoRecordings"] = false; settings["autoUpdate"] = false; settings["autoSync"] = false;
+        if (!settings.ContainsKey("remoteAccess")) settings["remoteAccess"] = false;
+        LoadRemoteTokensFromSettings();
     }
 
     // "HIT\קורסים" inside the student's HIT OneDrive when there is one ("OneDrive - Holon Institute of Technology"), so the
@@ -415,7 +419,9 @@ partial class HitStudent : Form
     void Send(object message)
     {
         RecordUiFailure(message);
-        if (!shuttingDown && !IsDisposed && ui.CoreWebView2 != null) ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(message));
+        string payload = json.Serialize(message);
+        if (!shuttingDown && !IsDisposed && ui.CoreWebView2 != null) ui.CoreWebView2.PostWebMessageAsJson(payload);
+        BroadcastRemoteJson(payload);
     }
 
     void Toast(string text, bool error) { Send(new { type = "toast", text = text, error = error }); }
@@ -440,9 +446,18 @@ partial class HitStudent : Form
             case "ready":
                 SendSettings();
                 foreach (var j in jobs) SendJob(j);
-                CheckClipboard(false);
+                if (currentRemoteClient == null) CheckClipboard(false);
                 SendTimetable(); SendAcademic();
-                if (pendingUpdate != null) Send(pendingUpdate); else if (!updating) CheckForUpdate();
+                if (currentRemoteClient == null)
+                {
+                    if (pendingUpdate != null) Send(pendingUpdate); else if (!updating) CheckForUpdate();
+                    RefreshRemoteState();
+                }
+                else if (polling)
+                {
+                    if (lastAiStatusMsg != null) SendToRemoteClient(currentRemoteClient, lastAiStatusMsg);
+                    if (lastMoodleMsg != null) SendToRemoteClient(currentRemoteClient, lastMoodleMsg);
+                }
                 var ignored = PollStatus(true);
                 break;
             case "finishOnboarding":
@@ -608,7 +623,10 @@ partial class HitStudent : Form
             case "importTimetable": if (Bool(m, "capture")) ImportFromPortal(); else ImportTimetable(null, Bool(m, "fromFolder")); break;
             case "deleteTimetable": DeleteTimetable(); break;
             case "skipExams": SkipExams(course); break;
-            case "viewFile": ShowFile(m); break;
+            case "viewFile":
+                if (currentRemoteClient != null) HandleRemoteViewFile(Str(m, "path"));
+                else ShowFile(m);
+                break;
             case "selectSummary": SelectSummary(m); break;
             case "summaryChat": AskSummary(m); break;
             case "flashcards": MakeFlashcards(m); break;
@@ -645,6 +663,12 @@ partial class HitStudent : Form
                 siteDownloadCourse = course.Length > 0 ? course : null;
                 siteDownloadFolder = Str(m, "folder");
                 break;
+
+            // Remote access settings (desktop UI only; refused from remote clients)
+            case "remoteSet": SetRemoteAccess(Bool(m, "on")); break;
+            case "remoteNewCode": NewRemotePairCode(); break;
+            case "remoteForget": ForgetRemoteDevices(); break;
+            case "remoteState": RefreshRemoteState(); break;
         }
     }
 
@@ -691,7 +715,16 @@ partial class HitStudent : Form
         // Only things inside the app's own folders. Anything that could run (an .exe from Moodle, a script)
         // is shown in Explorer instead of being opened.
         if (string.IsNullOrEmpty(path)) return;
-        string full = Path.GetFullPath(path);
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch { return; }
+        if (currentRemoteClient != null)
+        {
+            string url = RemoteFileUrl(full);
+            if (url != null && File.Exists(full)) SendToRemoteClient(currentRemoteClient, new { type = "remoteOpen", url = url });
+            else SendRemoteOnlyPcToast(currentRemoteClient);
+            return;
+        }
         bool inside = IsInside(full, AppRoot) || IsInside(full, StudyRoot) || IsInside(full, RecordingsDir) || (NotabilityDir.Length > 0 && IsInside(full, NotabilityDir));
         if (!inside) return;
         if (Directory.Exists(full)) Process.Start("explorer.exe", Q(full));
@@ -702,11 +735,16 @@ partial class HitStudent : Form
         }
     }
 
-    static void OpenExternal(string url)
+    void OpenExternal(string url)
     {
         Uri u;
-        if (Uri.TryCreate(url, UriKind.Absolute, out u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp))
-            Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
+        if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp)) return;
+        if (currentRemoteClient != null)
+        {
+            SendToRemoteClient(currentRemoteClient, new { type = "remoteOpen", url = u.AbsoluteUri, external = true });
+            return;
+        }
+        Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
     }
 
     // ---------- Status ----------
@@ -720,9 +758,11 @@ partial class HitStudent : Form
         try
         {
             var ai = await AiStatus();
-            Send(new { type = "aiStatus", status = ai });
+            lastAiStatusMsg = new { type = "aiStatus", status = ai };
+            Send(lastAiStatusMsg);
             string ms = await MoodleHeartbeat();
-            Send(new { type = "moodle", state = ms, message = "" });
+            lastMoodleMsg = new { type = "moodle", state = ms, message = "" };
+            Send(lastMoodleMsg);
             if (full && ms == "ready") LoadHome();
             CheckSyncFolder();
             ImportAllNotability();
