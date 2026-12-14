@@ -100,6 +100,7 @@
     const ov = document.getElementById('remoteViewer');
     if (!ov) return;
     ov.remove();
+    if (window.sumitSummaryChat && window.sumitSummaryChat.isOpen()) window.sumitSummaryChat.close();
     document.documentElement.style.overflow = '';
     if (!fromHistory && history.state && history.state.remoteViewer) history.back();
   }
@@ -120,6 +121,15 @@
     back.style.cssText = 'position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(19,27,43,.88);color:#edf1f8;font-size:22px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;z-index:1;';
     back.onclick = () => closeViewer(false);
     ov.append(frame, back);
+    // Ask the AI about this summary (same chat as on the PC), when the app knows which course it belongs to.
+    if (window.sumitSummaryChat && window.sumitSummaryChat.available()) {
+      const ask = document.createElement('button');
+      ask.type = 'button';
+      ask.textContent = 'שאל את ה-AI';
+      ask.style.cssText = 'position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));height:48px;padding:0 20px;border-radius:24px;border:0;background:#6ea0ff;color:#0b1019;font:600 16px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;z-index:1;';
+      ask.onclick = () => { if (window.sumitSummaryChat.isOpen()) window.sumitSummaryChat.close(); else window.sumitSummaryChat.open(); };
+      ov.append(ask);
+    }
     document.body.appendChild(ov);
     document.documentElement.style.overflow = 'hidden';
     history.pushState({ remoteViewer: true }, '');

@@ -1819,7 +1819,8 @@ function jobLog(id, line) {
 // A lecture summary inside the app: the page, with a way back to the lecture, to the chat and to the PDF.
 function openViewer(path, title, pdf, lec) {
   if (isRemote()) {
-    if (path) send({ type: 'viewFile', path });
+    // The summary opens full screen on the phone (remote-host.js); S.viewer is kept so the chat knows which summary it is about.
+    if (path) { S.viewer = { path, title, pdf, lec }; send({ type: 'viewFile', path }); }
     return;
   }
   S.viewer = { path, title, pdf, lec };

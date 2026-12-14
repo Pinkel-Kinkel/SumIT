@@ -2128,3 +2128,9 @@ html.remote .set-nav a { padding: 8px 14px; }
   .setting > select, .setting > input { width: 100% !important; max-width: 100%; }
   .remote-code { font-size: 28px; }
 }
+
+/* Phone and tablet: the summary chat opens over the full-screen summary as a bottom sheet. */
+#summaryChat.remote-sheet{position:fixed!important;inset:auto 0 0 0!important;width:100%!important;max-width:none!important;flex:none!important;height:min(78vh,780px)!important;z-index:2147483600;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.45);padding-bottom:env(safe-area-inset-bottom)!important;overflow:hidden}
+#summaryChat.remote-sheet[hidden]{display:none!important}
+#summaryChat.remote-sheet #summaryChatResize,#summaryChat.remote-sheet #summaryChatExpand{display:none!important}
+#summaryChat.remote-sheet textarea{font-size:16px}

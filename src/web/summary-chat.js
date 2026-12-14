@@ -26,6 +26,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scModelMenu').h
 function setSummaryChatOpen(open){if(open&&$('flashcards'))$('flashcards').hidden=true;$('summaryChat').hidden=!open;$('viewerChat').classList.toggle('on',open);$('viewerChat').setAttribute('aria-pressed',String(open));requestAnimationFrame(()=>placeSite(false));}
 function openSummaryChat(){if(!S.viewer)return;setSummaryChatOpen(true);renderChatModel();renderSummaryChat();$('summaryChatText').focus();}
 function closeSummaryChat(){setSummaryChatOpen(false);}
+// On a phone or tablet the summary is shown full screen by remote-host.js; the same chat opens over it as a bottom sheet.
+window.sumitSummaryChat={
+ available:()=>!!(S.viewer&&S.course),
+ open(){if(!S.viewer||!S.course)return false;const el=$('summaryChat');if(el.parentElement!==document.body)document.body.appendChild(el);el.classList.add('remote-sheet');openSummaryChat();return true;},
+ close(){closeSummaryChat();},
+ isOpen:()=>!$('summaryChat').hidden};
 function growSummaryInput(){const t=$('summaryChatText');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,180)+'px';}
 // A formula typed inside a Hebrew question ("z = arctan(y/x)") keeps its left-to-right order.
 function ltrRuns(t){return t.replace(/[A-Za-z0-9(][A-Za-z0-9 ()\/=+\-*^.,']*[A-Za-z0-9)]/g,r=>/[=()\/+\-*^]/.test(r)?'<bdi dir="ltr">'+r+'</bdi>':r);}
