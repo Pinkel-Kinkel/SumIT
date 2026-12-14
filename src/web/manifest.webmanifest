@@ -1,0 +1,16 @@
+{
+  "name": "SumIT",
+  "short_name": "SumIT",
+  "id": "/?app=sumit",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "he",
+  "background_color": "#0a1830",
+  "theme_color": "#0a1830",
+  "icons": [
+    { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

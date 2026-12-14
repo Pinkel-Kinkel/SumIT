@@ -91,6 +91,7 @@ partial class HitStudent
         { ".js", "application/javascript; charset=utf-8" },
         { ".mjs", "application/javascript; charset=utf-8" },
         { ".json", "application/json; charset=utf-8" },
+        { ".webmanifest", "application/manifest+json; charset=utf-8" },
         { ".svg", "image/svg+xml" },
         { ".png", "image/png" },
         { ".jpg", "image/jpeg" },
@@ -415,8 +416,86 @@ partial class HitStudent
         return FindOnPath("tailscale.exe");
     }
 
+    // ---------- SumIT's own Tailscale name ----------
+    // Android ties an installed web app to a host name (not a port), so SumIT on the PC's own name would open in any
+    // other web app the student installed from that name. When the app folder has a "tailscale-node" state (a second,
+    // user-mode Tailscale device called "sumit", signed in once), SumIT runs it and serves itself at
+    // https://sumit.<tailnet>/ instead of https://<pc>.<tailnet>:8443/.
+    const string OwnNodePipe = @"\\.\pipe\sumit-tailscaled";
+    string OwnNodeDir { get { return Path.Combine(AppDir, "tailscale-node"); } }
+    Process ownNodeProc;
+    bool remoteUseOwnNode;
+
+    static string OwnNodeArgs(string args) { return "--socket=" + OwnNodePipe + " " + args; }
+
+    bool OwnNodeConfigured()
+    {
+        try { return Directory.Exists(OwnNodeDir) && Directory.GetFiles(OwnNodeDir, "*", SearchOption.AllDirectories).Length > 0; }
+        catch { return false; }
+    }
+
+    // True when the "sumit" device is running and signed in; sets the URL and the owner login from it.
+    async Task<bool> TryOwnNodeAsync(bool allowStart)
+    {
+        string ts = FindTailscaleExe();
+        if (ts == null || !OwnNodeConfigured()) return false;
+        var st = await Exec(ts, OwnNodeArgs("status --json"), null, 8000);
+        string raw = (st.Item2 ?? "").Trim();
+        if (!raw.StartsWith("{", StringComparison.Ordinal))
+        {
+            if (!allowStart) return false;
+            string tsd = Path.Combine(Path.GetDirectoryName(ts), "tailscaled.exe");
+            if (!File.Exists(tsd)) return false;
+            try
+            {
+                if (ownNodeProc == null || ownNodeProc.HasExited)
+                    ownNodeProc = Process.Start(new ProcessStartInfo(tsd, "--tun=userspace-networking --port=0 --windows-mode=dev --socket=" + OwnNodePipe + " --statedir=" + Q(OwnNodeDir))
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = false, RedirectStandardError = false });
+            }
+            catch { return false; }
+            for (int i = 0; i < 20 && !raw.StartsWith("{", StringComparison.Ordinal); i++)
+            {
+                await Task.Delay(750);
+                st = await Exec(ts, OwnNodeArgs("status --json"), null, 8000);
+                raw = (st.Item2 ?? "").Trim();
+            }
+            // A freshly started device needs a moment to reach "Running".
+            for (int i = 0; i < 20 && raw.IndexOf("\"Running\"", StringComparison.Ordinal) < 0; i++)
+            {
+                await Task.Delay(750);
+                st = await Exec(ts, OwnNodeArgs("status --json"), null, 8000);
+                raw = (st.Item2 ?? "").Trim();
+            }
+        }
+        Dictionary<string, object> parsed = null;
+        try { if (raw.StartsWith("{", StringComparison.Ordinal)) parsed = NewRemoteJson().Deserialize<Dictionary<string, object>>(raw); }
+        catch { }
+        if (parsed == null || !Str(parsed, "BackendState").Equals("Running", StringComparison.OrdinalIgnoreCase)) return false;
+        var self = Dict(parsed, "Self");
+        string dns = Str(self, "DNSName").Trim().TrimEnd('.');
+        if (dns.Length == 0) return false;
+        string owner = "";
+        try { owner = Str(Dict(Dict(parsed, "User"), Convert.ToString(self.ContainsKey("UserID") ? self["UserID"] : "", CultureInfo.InvariantCulture)), "LoginName").Trim(); }
+        catch { }
+        remoteOwnerLogin = owner;
+        remoteTailscaleState = "ok";
+        remoteUrl = "https://" + dns + "/";
+        return true;
+    }
+
+    void StopOwnNode()
+    {
+        var p = ownNodeProc;
+        ownNodeProc = null;
+        if (p == null) return;
+        try { if (!p.HasExited) p.Kill(); } catch { }
+        try { p.Dispose(); } catch { }
+    }
+
     async Task ProbeTailscaleAsync()
     {
+        remoteUseOwnNode = await TryOwnNodeAsync(Bool(settings, "remoteAccess"));
+        if (remoteUseOwnNode) return;
         string ts = FindTailscaleExe();
         if (ts == null)
         {
@@ -626,7 +705,14 @@ partial class HitStudent
 
         string ts = FindTailscaleExe();
         // Only configure HTTPS port 8443; never touch port 443.
-        var serve = await Exec(ts, "serve --bg --https=" + RemoteHttpsPort + " http://127.0.0.1:" + RemotePort, null, 20000);
+        Tuple<int, string> serve;
+        if (remoteUseOwnNode)
+        {
+            // SumIT's own device: the whole name is SumIT's, so it takes the normal HTTPS port there.
+            serve = await Exec(ts, OwnNodeArgs("serve --bg --https=443 http://127.0.0.1:" + RemotePort), null, 20000);
+            if (serve.Item1 == 0) await Exec(ts, "serve --https=" + RemoteHttpsPort + " off", null, 15000);
+        }
+        else serve = await Exec(ts, "serve --bg --https=" + RemoteHttpsPort + " http://127.0.0.1:" + RemotePort, null, 20000);
         if (serve.Item1 != 0)
         {
             StopRemoteServer();
@@ -662,7 +748,9 @@ partial class HitStudent
         {
             // Only turn off HTTPS port 8443; never touch port 443.
             await Exec(ts, "serve --https=" + RemoteHttpsPort + " off", null, 15000);
+            if (remoteUseOwnNode) await Exec(ts, OwnNodeArgs("serve --https=443 off"), null, 15000);
         }
+        StopOwnNode();
         remoteServeEnabled = false;
         await ProbeTailscaleAsync();
         remoteProbedOnce = true;
@@ -701,6 +789,8 @@ partial class HitStudent
                 catch { }
             }
         }
+        // The "sumit" device goes offline with the app; its serve setting is kept in its state for next time.
+        StopOwnNode();
     }
 
     void GeneratePairingCodeInternal()
