@@ -130,6 +130,7 @@ partial class HitStudent
     bool remoteServeEnabled;
     bool remoteProbedOnce;
     string remoteUrl = "";
+    volatile string remoteOwnerLogin = "";
     string remoteTailscaleState = "missing";
     string remoteError = "";
     string remotePairCode = "";
@@ -438,6 +439,16 @@ partial class HitStudent
             string backend = Str(parsed, "BackendState");
             var self = Dict(parsed, "Self");
             string dns = Str(self, "DNSName").Trim().TrimEnd('.');
+            // The Tailscale account this PC is signed in with: the student's own devices on it need no pairing code.
+            string owner = "";
+            try
+            {
+                var users = Dict(parsed, "User");
+                var ownerUser = Dict(users, Convert.ToString(self.ContainsKey("UserID") ? self["UserID"] : "", CultureInfo.InvariantCulture));
+                owner = Str(ownerUser, "LoginName").Trim();
+            }
+            catch { }
+            remoteOwnerLogin = owner;
             if (backend.Equals("Running", StringComparison.OrdinalIgnoreCase))
             {
                 if (dns.Length > 0)
@@ -967,7 +978,7 @@ partial class HitStudent
             }
 
             // Every other route requires a valid authentication cookie.
-            if (!HasValidRemoteCookie(headers))
+            if (!HasValidRemoteCookie(headers) && !IsOwnerTailscaleRequest(headers))
             {
                 bool htmlOrRoot = method == "GET" && (path == "/"
                     || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
@@ -1199,6 +1210,18 @@ partial class HitStudent
             if (VerifyRemoteToken(val)) return true;
         }
         return false;
+    }
+
+    // `tailscale serve` adds Tailscale-User-Login for requests from a person's device on the tailnet and drops any
+    // copy the client sent, so a device signed in to the same Tailscale account as this PC is the student's own.
+    // Tagged devices and people the PC was shared with carry no header or another login and still need a code.
+    bool IsOwnerTailscaleRequest(Dictionary<string, string> headers)
+    {
+        string owner = remoteOwnerLogin;
+        if (string.IsNullOrEmpty(owner)) return false;
+        string login;
+        if (!headers.TryGetValue("Tailscale-User-Login", out login)) return false;
+        return login.Trim().Equals(owner, StringComparison.OrdinalIgnoreCase);
     }
 
     static string QueryParam(string query, string key)
