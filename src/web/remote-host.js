@@ -34,6 +34,7 @@
   let flushTimer = null;
   let offlineTimer = null;
   let sendChain = Promise.resolve();
+  let recvChain = Promise.resolve();
 
   function goPair() {
     if (redirecting) return;
@@ -237,9 +238,18 @@
 
     es.onmessage = (ev) => {
       if (!ev.data) return;
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      deliver(msg);
+      const data = ev.data;
+      // Big messages arrive gzip-packed ("gz:<base64>"); a chain keeps every message in the order it was sent.
+      recvChain = recvChain.then(async () => {
+        let text = data;
+        if (text.startsWith('gz:')) {
+          const bin = Uint8Array.from(atob(text.slice(3)), (c) => c.charCodeAt(0));
+          text = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        }
+        let msg;
+        try { msg = JSON.parse(text); } catch (e) { return; }
+        deliver(msg);
+      }).catch((e) => console.error(e));
     };
 
     es.onerror = () => {

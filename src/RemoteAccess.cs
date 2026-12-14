@@ -947,7 +947,7 @@ partial class HitStudent
         client.Enqueue(payload);
     }
 
-    void RegisterRemoteSseClient(string clientId, TcpClient tcp, NetworkStream stream)
+    void RegisterRemoteSseClient(string clientId, TcpClient tcp, NetworkStream stream, bool gzip)
     {
         RemoteSseClient old = null;
         RemoteSseClient client;
@@ -960,7 +960,7 @@ partial class HitStudent
                 return;
             }
             remoteClients.TryGetValue(clientId, out old);
-            client = new RemoteSseClient(clientId, tcp, stream, OnRemoteClientClosed);
+            client = new RemoteSseClient(clientId, tcp, stream, OnRemoteClientClosed, gzip);
             remoteClients[clientId] = client;
         }
         if (old != null) old.Close();
@@ -1085,7 +1085,9 @@ partial class HitStudent
                 if (string.IsNullOrEmpty(clientId) || clientId.Length > 128)
                     clientId = "c-" + Guid.NewGuid().ToString("N");
                 keepOpen = true;
-                RegisterRemoteSseClient(clientId, tcp, stream);
+                // Not compressed: .NET Framework's GZipStream.Flush does not push a message out on its own, so updates
+                // would wait for the next one. Pages and files are compressed instead (ServeStaticFile).
+                RegisterRemoteSseClient(clientId, tcp, stream, false);
                 return;
             }
 
@@ -1484,6 +1486,44 @@ partial class HitStudent
             return;
         }
 
+        // Over a phone network every byte and round trip counts (the connection is often relayed): the browser keeps
+        // a copy and asks "changed?" (ETag -> 304), and text files go compressed.
+        string etag = null;
+        try
+        {
+            var info = new FileInfo(fullPath);
+            etag = "\"" + info.Length.ToString("x", CultureInfo.InvariantCulture) + "-" + info.LastWriteTimeUtc.Ticks.ToString("x", CultureInfo.InvariantCulture) + "\"";
+            string inm;
+            if (headers != null && headers.TryGetValue("If-None-Match", out inm) && inm.IndexOf(etag, StringComparison.Ordinal) >= 0)
+            {
+                byte[] nm = Encoding.ASCII.GetBytes("HTTP/1.1 304 Not Modified\r\nETag: " + etag + "\r\nCache-Control: " + RemoteCacheControl(fullPath) + "\r\nConnection: close\r\n\r\n");
+                stream.Write(nm, 0, nm.Length);
+                stream.Flush();
+                return;
+            }
+            string ae;
+            bool wantsRange = headers != null && headers.ContainsKey("Range");
+            if (!wantsRange && headers != null && headers.TryGetValue("Accept-Encoding", out ae) && ae.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0
+                && IsCompressible(fullPath) && info.Length > 1024 && info.Length < 64L * 1024 * 1024)
+            {
+                byte[] gz = GzipCached(fullPath, etag);
+                var hb = new StringBuilder();
+                hb.Append("HTTP/1.1 200 OK\r\n");
+                hb.Append("Content-Type: ").Append(ContentTypeFor(fullPath)).Append("\r\n");
+                hb.Append("Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n");
+                hb.Append("Content-Length: ").Append(gz.Length.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+                hb.Append("ETag: ").Append(etag).Append("\r\n");
+                hb.Append("Cache-Control: ").Append(RemoteCacheControl(fullPath)).Append("\r\n");
+                hb.Append("X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+                byte[] h = Encoding.ASCII.GetBytes(hb.ToString());
+                stream.Write(h, 0, h.Length);
+                stream.Write(gz, 0, gz.Length);
+                stream.Flush();
+                return;
+            }
+        }
+        catch { etag = null; }
+
         try
         {
             using (var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -1537,7 +1577,8 @@ partial class HitStudent
                     sb.Append("Content-Range: bytes ").Append(start.ToString(CultureInfo.InvariantCulture)).Append('-')
                       .Append(end.ToString(CultureInfo.InvariantCulture)).Append('/')
                       .Append(totalLen.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
-                sb.Append("Cache-Control: no-cache\r\n");
+                sb.Append("Cache-Control: ").Append(RemoteCacheControl(fullPath)).Append("\r\n");
+                if (etag != null) sb.Append("ETag: ").Append(etag).Append("\r\n");
                 sb.Append("X-Content-Type-Options: nosniff\r\n");
                 sb.Append("Connection: close\r\n\r\n");
 
@@ -1566,6 +1607,54 @@ partial class HitStudent
             try { WriteSimpleResponse(stream, 500, "Internal Server Error", "Error"); }
             catch { }
         }
+    }
+
+    static bool IsCompressible(string path)
+    {
+        string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+        return ext == ".html" || ext == ".htm" || ext == ".js" || ext == ".mjs" || ext == ".css" || ext == ".json" || ext == ".svg"
+            || ext == ".webmanifest" || ext == ".txt" || ext == ".md" || ext == ".csv" || ext == ".xml" || ext == ".vtt" || ext == ".srt";
+    }
+
+    // Fonts and KaTeX never change under the same name; the app's own files and summaries are checked every time (ETag).
+    static string RemoteCacheControl(string path)
+    {
+        string p = path.Replace('/', '\\');
+        bool fixedAsset = p.IndexOf("\\vendor\\", StringComparison.OrdinalIgnoreCase) >= 0 || p.IndexOf("\\.sumit-math\\", StringComparison.OrdinalIgnoreCase) >= 0;
+        return fixedAsset ? "private, max-age=604800" : "private, no-cache";
+    }
+
+    static readonly object gzipCacheLock = new object();
+    static readonly Dictionary<string, byte[]> gzipCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+    static readonly Queue<string> gzipCacheOrder = new Queue<string>();
+
+    static byte[] GzipCached(string fullPath, string etag)
+    {
+        string key = fullPath + "|" + etag;
+        lock (gzipCacheLock)
+        {
+            byte[] hit;
+            if (gzipCache.TryGetValue(key, out hit)) return hit;
+        }
+        byte[] raw;
+        using (var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var ms = new MemoryStream()) { fs.CopyTo(ms); raw = ms.ToArray(); }
+        byte[] gz;
+        using (var outMs = new MemoryStream())
+        {
+            using (var g = new System.IO.Compression.GZipStream(outMs, System.IO.Compression.CompressionLevel.Optimal, true)) g.Write(raw, 0, raw.Length);
+            gz = outMs.ToArray();
+        }
+        lock (gzipCacheLock)
+        {
+            if (!gzipCache.ContainsKey(key))
+            {
+                gzipCache[key] = gz;
+                gzipCacheOrder.Enqueue(key);
+                while (gzipCacheOrder.Count > 80) gzipCache.Remove(gzipCacheOrder.Dequeue());
+            }
+        }
+        return gz;
     }
 
     static void WriteRedirect(NetworkStream stream, string location)
@@ -1680,8 +1769,11 @@ partial class HitStudent
         readonly Queue<string> queue = new Queue<string>();
         volatile bool closed;
 
-        public RemoteSseClient(string id, TcpClient tcp, NetworkStream stream, Action<RemoteSseClient> onClosed)
+        readonly bool gzip;
+
+        public RemoteSseClient(string id, TcpClient tcp, NetworkStream stream, Action<RemoteSseClient> onClosed, bool gzip)
         {
+            this.gzip = gzip;
             Id = id;
             this.tcp = tcp;
             this.stream = stream;
@@ -1729,11 +1821,17 @@ partial class HitStudent
                     "HTTP/1.1 200 OK\r\n"
                     + "Content-Type: text/event-stream; charset=utf-8\r\n"
                     + "Cache-Control: no-cache, no-transform\r\n"
+                    + (gzip ? "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n" : "")
                     + "Connection: keep-alive\r\n"
-                    + "X-Accel-Buffering: no\r\n\r\n"
-                    + ": connected\n\n");
+                    + "X-Accel-Buffering: no\r\n\r\n");
                 stream.Write(headerBytes, 0, headerBytes.Length);
                 stream.Flush();
+                // One compressed stream for the whole connection: repeated JSON (course lists) shrinks a lot. Each
+                // message is flushed on its own, so it still arrives at once.
+                Stream outStream = gzip ? (Stream)new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionLevel.Fastest, true) : stream;
+                byte[] hello = Encoding.ASCII.GetBytes(": connected\n\n");
+                outStream.Write(hello, 0, hello.Length);
+                outStream.Flush();
 
                 byte[] pingBytes = Encoding.ASCII.GetBytes(": ping\n\n");
                 while (!closed)
@@ -1750,13 +1848,26 @@ partial class HitStudent
                     {
                         if (next.IndexOf('\n') >= 0 || next.IndexOf('\r') >= 0)
                             next = next.Replace('\r', ' ').Replace('\n', ' ');
+                        // Big messages (course lists, ~150 KB of JSON) go as one gzip block in base64, which the page
+                        // unpacks (remote-host.js); on a relayed phone connection that is ~8x less to send.
+                        if (next.Length > 8192)
+                        {
+                            byte[] rawMsg = Encoding.UTF8.GetBytes(next);
+                            using (var gms = new MemoryStream())
+                            {
+                                using (var gz = new System.IO.Compression.GZipStream(gms, System.IO.Compression.CompressionLevel.Fastest, true)) gz.Write(rawMsg, 0, rawMsg.Length);
+                                next = "gz:" + Convert.ToBase64String(gms.ToArray());
+                            }
+                        }
                         byte[] frame = Encoding.UTF8.GetBytes("data: " + next + "\n\n");
-                        stream.Write(frame, 0, frame.Length);
+                        outStream.Write(frame, 0, frame.Length);
+                        outStream.Flush();
                         stream.Flush();
                     }
                     else
                     {
-                        stream.Write(pingBytes, 0, pingBytes.Length);
+                        outStream.Write(pingBytes, 0, pingBytes.Length);
+                        outStream.Flush();
                         stream.Flush();
                     }
                 }
