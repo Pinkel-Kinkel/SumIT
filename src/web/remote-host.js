@@ -94,9 +94,43 @@
     document.body.appendChild(bar);
   }
 
+  // A summary opens inside the app, full screen, instead of a browser window with an address bar.
+  // The phone's back button (or the round button) closes it and returns to where the student was.
+  function closeViewer(fromHistory) {
+    const ov = document.getElementById('remoteViewer');
+    if (!ov) return;
+    ov.remove();
+    document.documentElement.style.overflow = '';
+    if (!fromHistory && history.state && history.state.remoteViewer) history.back();
+  }
+
+  function openInApp(url) {
+    closeViewer(true);
+    const ov = document.createElement('div');
+    ov.id = 'remoteViewer';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#0b1019;';
+    const frame = document.createElement('iframe');
+    frame.src = url;
+    frame.title = 'סיכום';
+    frame.style.cssText = 'border:0;width:100%;height:100%;display:block;background:#0b1019;';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.setAttribute('aria-label', 'חזרה');
+    back.textContent = '→';
+    back.style.cssText = 'position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(19,27,43,.88);color:#edf1f8;font-size:22px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;z-index:1;';
+    back.onclick = () => closeViewer(false);
+    ov.append(frame, back);
+    document.body.appendChild(ov);
+    document.documentElement.style.overflow = 'hidden';
+    history.pushState({ remoteViewer: true }, '');
+  }
+
+  window.addEventListener('popstate', () => closeViewer(true));
+
   function handleRemoteOpen(msg) {
     const url = typeof msg.url === 'string' ? msg.url.trim() : '';
     if (!url || !/^(?:\/(?!\/)|https?:\/\/)/i.test(url)) return;
+    if (!msg.external && /^\/files\/.+\.html?(?:[?#]|$)/i.test(url)) { openInApp(url); return; }
     const w = window.open(url, '_blank');
     if (w) {
       if (msg.external) { try { w.opener = null; } catch (e) { } }
