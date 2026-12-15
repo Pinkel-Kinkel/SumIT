@@ -330,3 +330,6 @@ kbd{display:inline-block;min-width:1.6em;padding:1px 7px;margin:0 1px;border-rad
   .reveal>summary{min-height:44px}
   figure.screen .pin{width:22px;height:22px;font-size:12px}
 }
+
+/* Pages written with a top row of links (nav.toc): the side tabs replace it. */
+.wrap[data-book] > nav.toc{display:none!important}

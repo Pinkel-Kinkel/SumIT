@@ -118,7 +118,14 @@
     var wrap = document.querySelector('.wrap');
     if (!wrap || wrap.getAttribute('data-book')) return;
     var kids = Array.prototype.slice.call(wrap.children), first = -1, i;
-    for (i = 0; i < kids.length; i++) if (kids[i].tagName === 'H2') { first = i; break; }
+    // A part is either a bare <h2> or a card that opens with its <h2> (<section id="must"><h2>...): newer pages are written the second way.
+    function headOf(k) {
+      if (k.tagName === 'H2') return k;
+      var f = k.firstElementChild;
+      if (k.tagName === 'SECTION' && f && f.tagName === 'H2') return { id: f.id || k.id || '', textContent: f.textContent || '' };
+      return null;
+    }
+    for (i = 0; i < kids.length; i++) if (headOf(kids[i])) { first = i; break; }
     if (first < 0) return;
     if (wrap.querySelector('h2#expect, h2#exam-questions')) {
       NAMES = { over: 'מה צפוי במבחן', sum: 'סיכום הקורס', hw: 'שאלות ממבחנים' };
@@ -135,7 +142,7 @@
       var k = kids[i];
       if (k.tagName === 'FOOTER' || k.tagName === 'SCRIPT' || k.tagName === 'STYLE') ended = true;
       if (ended) continue;
-      if (k.tagName === 'H2') cur = kindOf(k);
+      var hk = headOf(k); if (hk) cur = kindOf(hk);
       if (isNotYet(k)) { notyet.push(k); continue; }
       g[cur].push(k);
     }
