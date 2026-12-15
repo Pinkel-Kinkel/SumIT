@@ -2134,3 +2134,19 @@ html.remote .set-nav a { padding: 8px 14px; }
 #summaryChat.remote-sheet[hidden]{display:none!important}
 #summaryChat.remote-sheet #summaryChatResize,#summaryChat.remote-sheet #summaryChatExpand{display:none!important}
 #summaryChat.remote-sheet textarea{font-size:16px}
+
+/* Phone and tablet: Moodle sign-in on the PC's page, shown as a live picture. */
+#remoteLogin{position:fixed;inset:0;z-index:2147483500;background:var(--bg,#0a0f1a);display:flex;flex-direction:column;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+#remoteLogin .rl-head{display:flex;align-items:center;gap:10px}
+#remoteLogin .rl-head b{font-size:17px}
+#remoteLogin .rl-head small{opacity:.6;direction:ltr}
+#remoteLogin .rl-x{margin-inline-start:auto;width:44px;height:44px;border-radius:22px;border:1px solid var(--line,#334);background:transparent;color:inherit;font-size:24px}
+#remoteLogin .rl-stage{flex:1;min-height:0;position:relative;display:flex;align-items:flex-start;justify-content:center;overflow:auto;border-radius:12px;background:#fff}
+#remoteLogin .rl-stage img{max-width:100%;max-height:100%;object-fit:contain;touch-action:manipulation}
+#remoteLogin .rl-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#333}
+#remoteLogin .rl-wait[hidden]{display:none}
+#remoteLogin .rl-bar,#remoteLogin .rl-keys{display:flex;gap:8px;flex-wrap:wrap}
+#remoteLogin .rl-bar input{flex:1;min-width:0;height:48px;padding:0 14px;font-size:16px;border-radius:12px;border:1px solid var(--line,#334);background:var(--surface,#141b2b);color:inherit}
+#remoteLogin button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line,#334);background:var(--surface,#141b2b);color:inherit;font-size:15px}
+#remoteLogin .rl-main{background:#6ea0ff;color:#0b1019;border:0;font-weight:600}
+#remoteLogin .rl-note{margin:0;font-size:12px;opacity:.6}

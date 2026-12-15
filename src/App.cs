@@ -538,6 +538,8 @@ partial class HitStudent : Form
             case "setInstitute": SetInstitute(Str(m, "institute")); break;
             case "setMoodleUrl": SetMoodleUrl(Str(m, "url")); break;
             case "connectMoodle": ConnectMoodle(); break;
+            case "moodleLoginFrame": case "moodleLoginTap": case "moodleLoginScroll": case "moodleLoginType": case "moodleLoginKey":
+                RemoteMoodleLogin(type, m, currentRemoteClient); break;
             case "addCourse": AddManualCourse(Str(m, "name")); break;
             case "syncState": case "pickSyncFolder": case "findSyncFolder": case "openSyncLink": case "syncPublish": case "syncImport": case "removeFriendFolder": case "setCourseShare": case "openShareFolder": case "pickShareFolder": case "syncDecline": case "exportCourseZip": case "importCourseZip": SyncMessage(type, m); break;
             case "loadCourses": LoadCourses(m.ContainsKey("cachedOnly") && m["cachedOnly"] is bool && (bool)m["cachedOnly"]); break;

@@ -464,7 +464,7 @@ $('wizMoodleUrl').onchange = () => saveMoodleUrl($('wizMoodleUrl').value);
 function chooseInstitute(v) { send({ type: 'setInstitute', institute: v }); S.courses = null; S.askedSavedCourses = false; }
 $('institute').onchange = () => chooseInstitute($('institute').value);
 $('wizInstitute').onchange = () => chooseInstitute($('wizInstitute').value);
-function connectMoodle() { S.moodle = 'connecting'; renderStatus(); send({ type: 'connectMoodle' }); if (isRemote()) toast('מתחבר דרך המחשב. אם צריך להזין סיסמה, חלון הכניסה נפתח במחשב.'); }
+function connectMoodle() { S.moodle = 'connecting'; renderStatus(); send({ type: 'connectMoodle' }); if (isRemote() && window.openRemoteMoodleLogin) window.openRemoteMoodleLogin(); }
 
 function renderBanners() {
   const b = $('banners'); b.innerHTML = '';
