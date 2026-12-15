@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -41,24 +41,24 @@ partial class HitStudent
         if (!Uri.TryCreate(s, UriKind.Absolute, out u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp) || u.Host.IndexOf('.') < 0) return DefaultMoodle;
         return "https://" + u.Authority;
     }
-    const string Exercises = "תרגילים";                          // תרגילים
-    const string Exams = "מבחנים";                                    // מבחנים
-    const string CourseInfoFolder = "מידע על הקורס"; // מידע על הקורס
-    const string General = "כללי";                                               // כללי
-    const string RecordingFolder = "הקלטה";                                 // הקלטה (inside a lesson)
-    const string LectureRecordings = "הקלטות";                              // הקלטות (course level, "הרצאה N")
-    const string StudyPages = "דפי לימוד";                   // דפי לימוד
-    const string Notebook = "מחברת תלמיד";                    // the student's own notebook (inside a lecture)
-    const string LecturerNotes = "מחברת מרצה";                 // the lecturer's slides and notes (inside a lecture)
-    const string SummaryHtmlName = "סיכום הרצאה - גרסה אינטראקטיבית.html";
-    const string SummaryPdfName = "סיכום הרצאה.pdf";
+    const string Exercises = "×ª×¨×’×™×œ×™×";                          // ×ª×¨×’×™×œ×™×
+    const string Exams = "×ž×‘×—× ×™×";                                    // ×ž×‘×—× ×™×
+    const string CourseInfoFolder = "×ž×™×“×¢ ×¢×œ ×”×§×•×¨×¡"; // ×ž×™×“×¢ ×¢×œ ×”×§×•×¨×¡
+    const string General = "×›×œ×œ×™";                                               // ×›×œ×œ×™
+    const string RecordingFolder = "×”×§×œ×˜×”";                                 // ×”×§×œ×˜×” (inside a lesson)
+    const string LectureRecordings = "×”×§×œ×˜×•×ª";                              // ×”×§×œ×˜×•×ª (course level, "×”×¨×¦××” N")
+    const string StudyPages = "×“×¤×™ ×œ×™×ž×•×“";                   // ×“×¤×™ ×œ×™×ž×•×“
+    const string Notebook = "×ž×—×‘×¨×ª ×ª×œ×ž×™×“";                    // the student's own notebook (inside a lecture)
+    const string LecturerNotes = "×ž×—×‘×¨×ª ×ž×¨×¦×”";                 // the lecturer's slides and notes (inside a lecture)
+    const string SummaryHtmlName = "×¡×™×›×•× ×”×¨×¦××” - ×’×¨×¡×” ××™× ×˜×¨××§×˜×™×‘×™×ª.html";
+    const string SummaryPdfName = "×¡×™×›×•× ×”×¨×¦××”.pdf";
     const string SumitDir = ".sumit";                          // the app's own helper files (digests, logs), hidden
-    const string SummaryName = "סיכום הרצאה";                  // the lecture summary (.pdf / .html), inside the lecture folder                                         // מחברת
-    const string LecturerProfile = "מבחנים\\פרופיל המרצה.md"; // פרופיל המרצה.md
-    const string ExamPrepPage = "הכנה למבחן.html";   // לקראת המבחן.html
+    const string SummaryName = "×¡×™×›×•× ×”×¨×¦××”";                  // the lecture summary (.pdf / .html), inside the lecture folder                                         // ×ž×—×‘×¨×ª
+    const string LecturerProfile = "×ž×‘×—× ×™×\\×¤×¨×•×¤×™×œ ×”×ž×¨×¦×”.md"; // ×¤×¨×•×¤×™×œ ×”×ž×¨×¦×”.md
+    const string ExamPrepPage = "×”×›× ×” ×œ×ž×‘×—×Ÿ.html";   // ×œ×§×¨××ª ×”×ž×‘×—×Ÿ.html
     const string CourseJson = ".hit-student-course.json";
     const string Cs24Folder = "CS24";
-    const string PointersFolder = "עם מפנים";
+    const string PointersFolder = "×¢× ×ž×¤× ×™×";
 
     readonly SemaphoreSlim moodleLock = new SemaphoreSlim(1, 1);
     bool moodleCancelled;
@@ -80,7 +80,7 @@ partial class HitStudent
         {
             await view.CoreWebView2.ExecuteScriptAsync(script);
             var done = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
-            if (done != tcs.Task) throw new Exception("הדף לא ענה בזמן");
+            if (done != tcs.Task) throw new Exception("×”×“×£ ×œ× ×¢× ×” ×‘×–×ž×Ÿ");
             var m = tcs.Task.Result;
             if (!Bool(m, "ok")) throw new Exception(Str(m, "value"));
             return Str(m, "value");
@@ -107,7 +107,13 @@ partial class HitStudent
 
     // ---------- Connection ----------
 
-    void SendMoodle(string state, string message) { Send(new { type = "moodle", state = state, message = message }); }
+    string lastMoodleState = "checking";
+    void SendMoodle(string state, string message)
+    {
+        if (state == "ready" || state == "login") lastMoodleState = state;
+        lastMoodleMsg = new { type = "moodle", state = state, message = message };
+        Send(lastMoodleMsg);
+    }
 
     async void ConnectMoodle()
     {
@@ -137,17 +143,17 @@ partial class HitStudent
             {
                 moodleCancelled = false;
                 SendMoodle("login", "");
-                throw new Exception("ההתחברות ל-Moodle בוטלה");
+                throw new Exception("×”×”×ª×—×‘×¨×•×ª ×œ-Moodle ×‘×•×˜×œ×”");
             }
             if (await MoodleReady()) break;
             if (clock.Elapsed.TotalSeconds > 4 && !shown && (DateTime.Now - moodleBounced).TotalSeconds > 10) // a silent sign-in from the portal page gets time to finish
             {
-                if (!interactive) { SendMoodle("login", ""); throw new Exception("צריך להתחבר ל-Moodle"); }
+                if (!interactive) { SendMoodle("login", ""); throw new Exception("×¦×¨×™×š ×œ×”×ª×—×‘×¨ ×œ-Moodle"); }
                 shown = true;
                 moodlePanel.BringToFront();
                 SendMoodle("login", "");
             }
-            if (clock.Elapsed.TotalMinutes > 10) throw new Exception("פג הזמן להתחברות");
+            if (clock.Elapsed.TotalMinutes > 10) throw new Exception("×¤×’ ×”×–×ž×Ÿ ×œ×”×ª×—×‘×¨×•×ª");
         }
         ui.BringToFront();
         SendMoodle("ready", "");
@@ -169,7 +175,8 @@ partial class HitStudent
     // Keeps the Moodle session alive and reports its state without ever popping up a sign-in page.
     async Task<string> MoodleHeartbeat()
     {
-        if (!await moodleLock.WaitAsync(0)) return "ready";
+        // Busy with Moodle work right now: that work reports its own state, so keep the last one.
+        if (!await moodleLock.WaitAsync(0)) return lastMoodleState;
         try
         {
             if (await MoodleReady())
@@ -177,12 +184,30 @@ partial class HitStudent
                 try
                 {
                     string v = await EvalAsync(moodle, Ajax("core_session_touch", "{}"), 15000);
-                    return "ready";
+                    return lastMoodleState = "ready";
                 }
                 catch { }
             }
-            try { await EnsureMoodle(false); return "ready"; }
-            catch { return "login"; }
+            // The open page can be hours old and still look signed in after Moodle ended the session,
+            // so load it again and judge the fresh page.
+            moodle.CoreWebView2.Navigate(MoodleBase + "/my/");
+            await Task.Delay(1500);
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed.TotalSeconds < 12)
+            {
+                string src = moodle.Source == null ? "" : moodle.Source.ToString();
+                if (src.IndexOf("/login", StringComparison.OrdinalIgnoreCase) >= 0 || !src.StartsWith(MoodleBase, StringComparison.OrdinalIgnoreCase)) { if (clock.Elapsed.TotalSeconds > 10) break; }
+                else
+                {
+                    try
+                    {
+                        if (await MoodleReady()) { await EvalAsync(moodle, Ajax("core_session_touch", "{}"), 15000); return lastMoodleState = "ready"; }
+                    }
+                    catch { }
+                }
+                await Task.Delay(500);
+            }
+            return lastMoodleState = "login";
         }
         finally { moodleLock.Release(); }
     }
@@ -234,7 +259,7 @@ partial class HitStudent
         {
             string root = DefaultStudyRoot(Directory.Exists(@"D:\"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Technion);
             settings["studyRoot"] = root;
-            if (IsFreshDefaultFolder(RecordingsDir, fromBrand)) settings["recordingsDir"] = Path.Combine(Path.GetDirectoryName(root), "הקלטות");
+            if (IsFreshDefaultFolder(RecordingsDir, fromBrand)) settings["recordingsDir"] = Path.Combine(Path.GetDirectoryName(root), "×”×§×œ×˜×•×ª");
         }
         ApplyMoodleUrl(Technion ? TechnionMoodle : DefaultMoodle);
     }
@@ -296,7 +321,7 @@ partial class HitStudent
                     string name = Path.GetFileName(d);
                     if (!Bool(LoadMeta(name), "manual")) continue;
                     int id = 0; foreach (char ch in name) id = (id * 31 + ch) % 90000;
-                    res.Add(new Dictionary<string, object> { { "id", -(id + 1) }, { "name", name }, { "short", name }, { "category", "קורס שהוספתי" }, { "current", true }, { "progress", null }, { "url", "" }, { "manual", true } });
+                    res.Add(new Dictionary<string, object> { { "id", -(id + 1) }, { "name", name }, { "short", name }, { "category", "×§×•×¨×¡ ×©×”×•×¡×¤×ª×™" }, { "current", true }, { "progress", null }, { "url", "" }, { "manual", true } });
                 }
         }
         catch { }
@@ -313,12 +338,12 @@ partial class HitStudent
     void AddManualCourse(string name)
     {
         name = SafeName((name ?? "").Trim());
-        if (name.Length == 0) { Toast("כתוב שם לקורס", true); return; }
-        if (StudyRoot.Length == 0) { Toast("בחר קודם תיקיית קורסים בהגדרות", true); return; }
-        if (Directory.Exists(CourseDir(name)) && !Bool(LoadMeta(name), "manual")) { Toast("כבר יש תיקייה בשם הזה", true); return; }
+        if (name.Length == 0) { Toast("×›×ª×•×‘ ×©× ×œ×§×•×¨×¡", true); return; }
+        if (StudyRoot.Length == 0) { Toast("×‘×—×¨ ×§×•×“× ×ª×™×§×™×™×ª ×§×•×¨×¡×™× ×‘×”×’×“×¨×•×ª", true); return; }
+        if (Directory.Exists(CourseDir(name)) && !Bool(LoadMeta(name), "manual")) { Toast("×›×‘×¨ ×™×© ×ª×™×§×™×™×” ×‘×©× ×”×–×”", true); return; }
         Directory.CreateDirectory(CourseDir(name));
         var meta = LoadMeta(name); meta["manual"] = true; meta["setupDone"] = true; SaveMeta(name, meta);
-        Toast("הקורס נוסף: " + name, false);
+        Toast("×”×§×•×¨×¡ × ×•×¡×£: " + name, false);
         lastCourses = null; LoadCourses(true);
     }
 
@@ -406,8 +431,8 @@ try {
     const name = nameOf(a);
     const roles = [...tr.querySelectorAll('td')].map(td => td.textContent).join(' ');
     if (!name) return;
-    if (/מרצה|editing ?teacher|\bteacher\b|מורה/i.test(roles) && !/סטודנט|student/i.test(roles)) lecturers.push(name);
-    else if (/מתרגל|assistant|non-editing/i.test(roles)) assistants.push(name);
+    if (/×ž×¨×¦×”|editing ?teacher|\bteacher\b|×ž×•×¨×”/i.test(roles) && !/×¡×˜×•×“× ×˜|student/i.test(roles)) lecturers.push(name);
+    else if (/×ž×ª×¨×’×œ|assistant|non-editing/i.test(roles)) assistants.push(name);
   });
 } catch (e) {}
 if (!lecturers.length) {
@@ -426,7 +451,7 @@ const clean = (el) => {
   if (!el) return '';
   const c = el.cloneNode(true);
   c.querySelectorAll('.accesshide, .sr-only, .visually-hidden, button, .icons-collapse-expand, [data-toggle=""collapse""], [data-bs-toggle=""collapse""]').forEach(x => x.remove());
-  return c.textContent.replace(/תצוגה מצומצמת|תצוגה מורחבת|Collapse|Expand/g, '').replace(/\s+/g, ' ').trim();
+  return c.textContent.replace(/×ª×¦×•×’×” ×ž×¦×•×ž×¦×ž×ª|×ª×¦×•×’×” ×ž×•×¨×—×‘×ª|Collapse|Expand/g, '').replace(/\s+/g, ' ').trim();
 };
 const load = async (url) => new DOMParser().parseFromString(await (await fetch(url, {credentials: 'include'})).text(), 'text/html');
 const readItems = (root) => {
@@ -464,7 +489,7 @@ for (let i = 0; i < nodes.length; i++) {
   const s = nodes[i];
   const numAttr = s.getAttribute('data-number') ?? s.getAttribute('data-sectionnum') ?? (s.id || '').replace('section-', '');
   const num = /^\d+$/.test(numAttr) ? parseInt(numAttr) : i;
-  const title = clean(s.querySelector('.sectionname, [data-for=""section_title""], h3')) || ('יחידה ' + num);
+  const title = clean(s.querySelector('.sectionname, [data-for=""section_title""], h3')) || ('×™×—×™×“×” ' + num);
   const summary = clean(s.querySelector('.summary, .summarytext, [data-for=""sectioninfo""]')).slice(0, 400);
   let items = readItems(s);
   if (!items.length) {
@@ -611,7 +636,7 @@ return out;";
 
     static string LectureFolderName(int num)
     {
-        return num == 0 ? General : Path.Combine("הרצאות", "הרצאה " + num); // שיעור N
+        return num == 0 ? General : Path.Combine("×”×¨×¦××•×ª", "×”×¨×¦××” " + num); // ×©×™×¢×•×¨ N
     }
 
     string LectureDir(string course, int num) { return Path.Combine(CourseDir(course), LectureFolderName(num)); }
@@ -699,8 +724,8 @@ return out;";
         string info = Path.Combine(dir, CourseJson);
         object courseInfo = null;
         try { if (File.Exists(info)) courseInfo = json.DeserializeObject(File.ReadAllText(info, Encoding.UTF8)); } catch { }
-        string lecturesDir = Path.Combine(dir, "הרצאות");
-        var lectureFolders = Directory.Exists(lecturesDir) ? Directory.GetDirectories(lecturesDir, "הרצאה *") : new string[0];
+        string lecturesDir = Path.Combine(dir, "×”×¨×¦××•×ª");
+        var lectureFolders = Directory.Exists(lecturesDir) ? Directory.GetDirectories(lecturesDir, "×”×¨×¦××” *") : new string[0];
         int pageCount = lectureFolders.Count(d => File.Exists(Path.Combine(d, SummaryName, SummaryHtmlName)));
         int pdfCount = lectureFolders.Count(d => File.Exists(Path.Combine(d, SummaryName, SummaryPdfName)));
         string prep = Path.Combine(dir, Exams, ExamPrepPage);
@@ -760,10 +785,10 @@ return out;";
 
     void AddFiles(string course, string folder, string kind = "")
     {
-        using (var dlg = new OpenFileDialog { Multiselect = true, Title = "הוסף קבצים", InitialDirectory = Directory.Exists(CourseDir(course)) ? CourseDir(course) : "" }) // opens in this course, not wherever Windows last looked
+        using (var dlg = new OpenFileDialog { Multiselect = true, Title = "×”×•×¡×£ ×§×‘×¦×™×", InitialDirectory = Directory.Exists(CourseDir(course)) ? CourseDir(course) : "" }) // opens in this course, not wherever Windows last looked
         {
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            // "folder" is either a lecture number or one of the course-level folders (מבחנים, מידע על הקורס).
+            // "folder" is either a lecture number or one of the course-level folders (×ž×‘×—× ×™×, ×ž×™×“×¢ ×¢×œ ×”×§×•×¨×¡).
             int num;
             string dir = int.TryParse(folder, out num) ? LectureDir(course, num)
                        : Path.Combine(CourseDir(course), folder == CourseInfoFolder ? CourseInfoFolder : Exams);
@@ -780,23 +805,23 @@ return out;";
             }
             if (int.TryParse(folder, out num)) SendSectionLocal(course, num);
             SendCourseLocal(course);
-            Toast(dlg.FileNames.Length + " קבצים נוספו", false);
+            Toast(dlg.FileNames.Length + " ×§×‘×¦×™× × ×•×¡×¤×•", false);
         }
     }
 
     static readonly Regex ExerciseName = new Regex(
-        "(תרגיל|תרגול|פתרון|פתרונות|שיעורי בית|מטלה|ש\"ב|targ|tirgul|solut|homework|\\bhw|exercise|assignment|\\bsol)",
+        "(×ª×¨×’×™×œ|×ª×¨×’×•×œ|×¤×ª×¨×•×Ÿ|×¤×ª×¨×•× ×•×ª|×©×™×¢×•×¨×™ ×‘×™×ª|×ž×˜×œ×”|×©\"×‘|targ|tirgul|solut|homework|\\bhw|exercise|assignment|\\bsol)",
         RegexOptions.IgnoreCase);
     static readonly Regex ExamName = new Regex(
-        "(מבחן|מבחנ|בחינ|בוחן|בחנים|מועד [אבג]|מועד|שנים קודמות|\\bexam|midterm|\\bquiz|\\bfinal)",
+        "(×ž×‘×—×Ÿ|×ž×‘×—× |×‘×—×™× |×‘×•×—×Ÿ|×‘×—× ×™×|×ž×•×¢×“ [××‘×’]|×ž×•×¢×“|×©× ×™× ×§×•×“×ž×•×ª|\\bexam|midterm|\\bquiz|\\bfinal)",
         RegexOptions.IgnoreCase);
     static readonly Regex SyllabusName = new Regex(
-        "(סילבוס|סילב|syllabus|syllabi|סילאבוס|course outline|course description|תוכנית הקורס|תכנית הקורס|מידע על הקורס|דרישות הקורס|מבנה הציון)",
+        "(×¡×™×œ×‘×•×¡|×¡×™×œ×‘|syllabus|syllabi|×¡×™×œ××‘×•×¡|course outline|course description|×ª×•×›× ×™×ª ×”×§×•×¨×¡|×ª×›× ×™×ª ×”×§×•×¨×¡|×ž×™×“×¢ ×¢×œ ×”×§×•×¨×¡|×“×¨×™×©×•×ª ×”×§×•×¨×¡|×ž×‘× ×” ×”×¦×™×•×Ÿ)",
         RegexOptions.IgnoreCase);
 
     static bool IsExercise(string name) { return ExerciseName.IsMatch(name ?? ""); }
 
-    // Inside a lecture folder: homework -> תרגילים, the student's notebook -> מחברת תלמיד, everything else -> מחברת מרצה.
+    // Inside a lecture folder: homework -> ×ª×¨×’×™×œ×™×, the student's notebook -> ×ž×—×‘×¨×ª ×ª×œ×ž×™×“, everything else -> ×ž×—×‘×¨×ª ×ž×¨×¦×”.
     static string LectureSubdir(string lectureDir, string kind, string fileName)
     {
         if (kind == "homework" || (string.IsNullOrEmpty(kind) && IsExercise(fileName)) || (kind == "slides" && IsExercise(fileName))) return Path.Combine(lectureDir, Exercises);
@@ -891,7 +916,7 @@ return out;";
             for (int i = 0; i < list.Count; i++)
             {
                 int before = done;
-                await SyncSectionAsync(course, list[i], (k, item) => Progress(course, "מוריד מה-Moodle: " + Trunc(item, 70), (double)(before + 1 + k) / total));
+                await SyncSectionAsync(course, list[i], (k, item) => Progress(course, "×ž×•×¨×™×“ ×ž×”-Moodle: " + Trunc(item, 70), (double)(before + 1 + k) / total));
                 done += weight(list[i]);
             }
             Send(new { type = "courseStatus", course = course, busy = false, text = "", synced = true });
@@ -912,7 +937,7 @@ return out;";
         int saved = 0, recordings = 0, failed = 0;
         try
         {
-            SectionStatus(course, num, "מתחבר ל-Moodle...", true, false);
+            SectionStatus(course, num, "×ž×ª×—×‘×¨ ×œ-Moodle...", true, false);
             Directory.CreateDirectory(LectureDir(course, num));
             using (var http = await MoodleHttp())
             {
@@ -920,7 +945,7 @@ return out;";
                 {
                     var it = items[i];
                     string mod = Str(it, "mod"), name = Str(it, "name"), url = Str(it, "url");
-                    SectionStatus(course, num, "מוריד " + (i + 1) + "/" + items.Count + ": " + name, true, false);
+                    SectionStatus(course, num, "×ž×•×¨×™×“ " + (i + 1) + "/" + items.Count + ": " + name, true, false);
                     if (onItem != null) onItem(i, name);
                     string target = TargetFor(course, num, mod, name);
                     bool keepImages = mod == "assign" || IsExercise(name);
@@ -960,9 +985,9 @@ return out;";
                     }
                 }
             }
-            string summary = "נשמרו " + saved + " קבצים";
-            if (recordings > 0) summary += " · " + recordings + " הקלטות בדרך";
-            if (failed > 0) summary += " · " + failed + " נכשלו";
+            string summary = "× ×©×ž×¨×• " + saved + " ×§×‘×¦×™×";
+            if (recordings > 0) summary += " Â· " + recordings + " ×”×§×œ×˜×•×ª ×‘×“×¨×š";
+            if (failed > 0) summary += " Â· " + failed + " × ×›×©×œ×•";
             SectionStatus(course, num, summary, false, failed > 0);
         }
         catch (Exception ex)
@@ -1022,7 +1047,7 @@ return out;";
                 using (var input = await resp.Content.ReadAsStreamAsync()) using (var fs = File.Create(temp)) {
                     byte[] buffer = new byte[81920]; long total = 0; int read;
                     while ((read = await input.ReadAsync(buffer, 0, buffer.Length)) > 0) {
-                        total += read; if (maxBytes > 0 && total > maxBytes) throw new IOException("קובץ גדול מדי לבדיקה אוטומטית; אפשר להוריד ידנית");
+                        total += read; if (maxBytes > 0 && total > maxBytes) throw new IOException("×§×•×‘×¥ ×’×“×•×œ ×ž×“×™ ×œ×‘×“×™×§×” ××•×˜×•×ž×˜×™×ª; ××¤×©×¨ ×œ×”×•×¨×™×“ ×™×“× ×™×ª");
                         await fs.WriteAsync(buffer, 0, read);
                     }
                 }
