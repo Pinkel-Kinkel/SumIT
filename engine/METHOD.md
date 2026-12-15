@@ -29,6 +29,12 @@ The student may never have attended the lecture and remembers little of earlier 
 - Plain, everyday language and short sentences. Never pack several claims into one line separated by commas and colons. One idea per paragraph or line, with space between. Explain words such as "does not exist", "bounded", "tends to" before using them, and what they mean in practice.
 - No fun facts, side remarks or background in the middle of an explanation. Anything not essential goes in a final "extension" section, or is left out.
 - After each topic add a self-check question with a collapsed solution.
+- Concrete before general: open a topic with a small concrete case (simple numbers, a picture) where the idea is visible, then the general rule.
+- Worked example, then a faded one: after the full example of each question type, a near-identical exercise with the first steps written and the rest for the student (collapsed solution), then a normal exercise.
+- A 2-4 line map at the top: what the lecture teaches and how the topics connect.
+- Mixed practice at the end: 3-5 short questions of all types in mixed order, each asking first "which method and why?".
+- When two methods solve the same question, compare them side by side: when each is better and how to tell from the wording.
+- At each decision step of a worked example (which theorem, sign, substitution), one short "why?" prompt with a collapsed answer; only at decisions, not every line.
 - Complete but focused: everything needed to understand and to solve, and nothing more. No detours, no explaining the same thing twice, no overload that confuses; if one sentence says it, do not write three. The page should read easily and never bore: short paragraphs, clear headings, an example instead of a long abstract explanation. A student who skips straight to the exercises must find the recipe of each question type, understand it without reading the lecture or the rest of the page, and succeed.
 
 ## Worked solutions: no step the student has to guess
@@ -168,6 +174,9 @@ The end-of-semester exam page (`מבחנים/הכנה למבחן.html`) has thes
 4. **Formula sheet** (`cheat`): one card per topic, one whole formula per line.
 5. **Exam questions** (`exam-questions`): many, by topic, most likely first; all of this lecturer's past questions on taught material. Each a `details.q` with the full statement and source, hint, then a two-layer solution: the explained solution (all worked-solution rules) and `div.exam-answer` (the page adds its "כך כותבים בבחינה" label; no own heading).
 6. **Practice exam** (`practice`): one new exam in the real format, marked as generated practice.
+
+Intuitive for a stressed student: part 1 opens with a short "where to start" box (3 steps and the 3-6 most likely question types, each linked to its questions); in part 5 each topic opens with a solved example question, then questions for self-practice; part 4 opens with a "how to recognise the method" table (cue in the wording, method, look-alike trap); before the practice exam, mixed practice in random topic order, each asking "which topic and method?" first.
+When the course has few lecture summaries, the syllabus topics are the backbone and each topic is taught from the lecturer's solved exams (which also show how to write an answer).
 
 No slop: no generic openers or closers, no study-tip lists, no invented quotes, counts or statements. Where evidence is thin, say exactly what is missing.
 

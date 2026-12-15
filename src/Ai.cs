@@ -899,6 +899,15 @@ partial class HitStudent
             Send(new { type = "courseStatus", course = course, text = "אין עדיין מבחנים - הוסף מבחנים משנים קודמות (מ-Moodle או מ-CS24)", busy = false, error = true });
             return;
         }
+        // Few lecture summaries (a course the student did not follow week by week): the syllabus is the backbone and the
+        // lecturer's solved exams teach both the material and how to write an answer.
+        int summaries = 0;
+        try { summaries = Directory.GetFiles(CourseDir(course), SummaryHtmlName, SearchOption.AllDirectories).Count(f => f.IndexOf("\\" + SumitDir + "\\", StringComparison.OrdinalIgnoreCase) < 0); } catch { }
+        string fewSummaries = summaries >= 4 ? "" :
+            "בקורס הזה יש רק " + summaries + " סיכומי הרצאות, ולכן הם לא יכולים להיות הבסיס. במקום זה:\n"
+            + "- שלד הדף הוא רשימת הנושאים מהסילבוס (תיקיית \"" + CourseInfoFolder + "\"), לפי הסדר שבו נלמדו. כל נושא מהסילבוס מקבל מקום בסיכום הקורס, גם אם אין עליו סיכום הרצאה.\n"
+            + "- כל נושא מלמדים מתוך המבחנים הפתורים: קודם מה הנושא ולמה צריך אותו, אחר כך שאלה פתורה מהמבחן כדוגמה מלאה, ומהפתרונות הרשמיים לומדים ומראים איך המרצה כותב תשובה (סימונים, רמת פירוט, מה מנמקים).\n"
+            + "- חומר ההרצאות (מצגות, מחברות, תמלולים) משמש להשלים הסבר שחסר במבחנים. נושא מהסילבוס שאין עליו אף שאלה במבחנים מקבל הסבר קצר וסבירות 'נמוכה' עם הנימוק.\n";
         string prompt = SkillInstruction() + " בצע את שלב 5 (כשהמבחנים מגיעים) על כל הקורס.\n"
             + CourseContext(course) + "\n"
             + StudyLearningPolicy + TeachingStandardPolicy + VisualTeachingPolicy + CompleteQuestionPolicy + LearningProfileInstructions(course)
@@ -906,7 +915,8 @@ partial class HitStudent
             + "קרא את כל המבחנים והפתרונות ב-\"" + Exams + "\", ואת סיכומי ההרצאות (\"" + SummaryName + "/" + SummaryHtmlName + "\" בכל תיקיית הרצאה, ואת התקצירים ב-\"" + SumitDir + "/digests\" - קודם אותם), ורק לפי הצורך את קבצי ההרצאות. המטרה: להבין איך המרצה חושב ומה הוא בודק.\n"
             + "הדף נבנה בסוף הסמסטר הנוכחי, ולכן הוא חייב להתבסס על כל סיכומי ההרצאות של הסמסטר הזה, אחד אחרי השני: על מה המרצה התעכב והדגיש, מה הוא אמר במפורש שיופיע או לא יופיע במבחן (חפש זאת בתמלולי ההקלטות ובהערות ההרצאה, ורשום ליד כל ציטוט מאיזו הרצאה הוא), אילו נושאים נלמדו לעומק ואילו רק הוזכרו. נושא שלא נלמד בסמסטר הזה לא נכנס לדף כנושא מרכזי.\n"
             + "כתוב את \"" + LecturerProfile + "\": איזה נושאים חוזרים ובאיזו תדירות, תבניות השאלות שלו, איך הוא מצפה שיפתרו (שלבים, סימונים, רמת פירוט), מלכודות שהוא אוהב, ומה דפוסי הבחינות הקודמות.\n"
-            + "ובנה את דף \"" + Exams + "/" + ExamPrepPage + "\" לפי המבנה שלמעלה. התחל מסיכומי ההרצאות הקיימים וחזור למקורות רק להשלמת פערים." + WorkAlone;
+            + fewSummaries
+            + "ובנה את דף \"" + Exams + "/" + ExamPrepPage + "\" לפי המבנה שלמעלה. " + (fewSummaries.Length > 0 ? "התחל מהסילבוס ומהמבחנים הפתורים." : "התחל מסיכומי ההרצאות הקיימים וחזור למקורות רק להשלמת פערים.") + WorkAlone;
         Action<string> status = s => Send(new { type = "courseStatus", course = course, text = s, busy = true });
         var result = await CourseTask(key, course, status, prompt);
         string prepPage = Path.Combine(CourseDir(course), Exams, ExamPrepPage);
