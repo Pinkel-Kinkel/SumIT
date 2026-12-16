@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.84";
+    public const string Version = "1.0.85";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -540,7 +540,7 @@ partial class HitStudent : Form
             case "setInstitute": SetInstitute(Str(m, "institute")); break;
             case "setMoodleUrl": SetMoodleUrl(Str(m, "url")); break;
             case "connectMoodle": ConnectMoodle(); break;
-            case "moodleLoginFrame": case "moodleLoginTap": case "moodleLoginScroll": case "moodleLoginType": case "moodleLoginKey":
+            case "moodleLoginFrame": case "moodleLoginTap": case "moodleLoginScroll": case "moodleLoginType": case "moodleLoginKey": case "moodleLoginInfo": case "moodleLoginSubmit":
                 RemoteMoodleLogin(type, m, currentRemoteClient); break;
             case "addCourse": AddManualCourse(Str(m, "name")); break;
             case "syncState": case "pickSyncFolder": case "findSyncFolder": case "openSyncLink": case "syncPublish": case "syncImport": case "removeFriendFolder": case "setCourseShare": case "openShareFolder": case "pickShareFolder": case "syncDecline": case "exportCourseZip": case "importCourseZip": SyncMessage(type, m); break;

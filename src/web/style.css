@@ -2136,17 +2136,35 @@ html.remote .set-nav a { padding: 8px 14px; }
 #summaryChat.remote-sheet textarea{font-size:16px}
 
 /* Phone and tablet: Moodle sign-in on the PC's page, shown as a live picture. */
-#remoteLogin{position:fixed;inset:0;z-index:2147483500;background:var(--bg,#0a0f1a);display:flex;flex-direction:column;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+#remoteLogin{position:fixed;inset:0;z-index:2147483500;background:var(--bg,#0a0f1a);color:var(--text,#e8ecf4);display:flex;flex-direction:column;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));overflow:auto}
+#remoteLogin [hidden]{display:none!important}
 #remoteLogin .rl-head{display:flex;align-items:center;gap:10px}
 #remoteLogin .rl-head b{font-size:17px}
-#remoteLogin .rl-head small{opacity:.6;direction:ltr}
-#remoteLogin .rl-x{margin-inline-start:auto;width:44px;height:44px;border-radius:22px;border:1px solid var(--line,#334);background:transparent;color:inherit;font-size:24px}
-#remoteLogin .rl-stage{flex:1;min-height:0;position:relative;display:flex;align-items:flex-start;justify-content:center;overflow:auto;border-radius:12px;background:#fff}
-#remoteLogin .rl-stage img{max-width:100%;max-height:100%;object-fit:contain;touch-action:manipulation}
-#remoteLogin .rl-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#333}
-#remoteLogin .rl-wait[hidden]{display:none}
-#remoteLogin .rl-bar,#remoteLogin .rl-keys{display:flex;gap:8px;flex-wrap:wrap}
-#remoteLogin .rl-bar input{flex:1;min-width:0;height:48px;padding:0 14px;font-size:16px;border-radius:12px;border:1px solid var(--line,#334);background:var(--surface,#141b2b);color:inherit}
-#remoteLogin button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line,#334);background:var(--surface,#141b2b);color:inherit;font-size:15px}
-#remoteLogin .rl-main{background:#6ea0ff;color:#0b1019;border:0;font-weight:600}
-#remoteLogin .rl-note{margin:0;font-size:12px;opacity:.6}
+#remoteLogin .rl-x{margin-inline-start:auto;width:44px;height:44px;padding:0;border-radius:22px;font-size:24px}
+#remoteLogin button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line,#2a3346);background:var(--surface,#141b2b);color:inherit;font:inherit;font-size:15px;cursor:pointer}
+#remoteLogin .rl-main{background:var(--accent,#6ea0ff);color:#0b1019;border:0;font-weight:700}
+#remoteLogin .rl-main:disabled{opacity:.6}
+#remoteLogin .rl-link{background:none;border:0;color:var(--accent,#6ea0ff);font-size:14px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
+#remoteLogin .rl-form{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:8px 0 24px}
+#remoteLogin .rl-card{width:100%;max-width:400px;display:flex;flex-direction:column;gap:14px;padding:28px 24px;border-radius:20px;background:var(--surface,#141b2b);border:1px solid var(--line,#2a3346);box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#remoteLogin .rl-icon{width:56px;height:56px;margin:0 auto;border-radius:16px;display:grid;place-items:center;font-size:28px;background:rgba(110,160,255,.15)}
+#remoteLogin .rl-card h2{margin:0;text-align:center;font-size:22px}
+#remoteLogin .rl-sub{margin:-8px 0 4px;text-align:center;font-size:14px;opacity:.65}
+#remoteLogin .rl-sub span{direction:ltr;unicode-bidi:isolate}
+#remoteLogin label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+#remoteLogin input{width:100%;box-sizing:border-box;height:50px;padding:0 14px;font-size:17px;border-radius:12px;border:1px solid var(--line,#2a3346);background:var(--bg,#0a0f1a);color:inherit;font-weight:400}
+#remoteLogin input:focus{outline:2px solid var(--accent,#6ea0ff);outline-offset:1px}
+#remoteLogin .rl-pass{position:relative;display:block}
+#remoteLogin .rl-pass input{padding-inline-end:76px}
+#remoteLogin .rl-pass button{position:absolute;inset-block:5px;inset-inline-end:5px;min-height:0;padding:0 12px;font-size:13px;border-radius:9px}
+#remoteLogin #rlGo{height:52px;font-size:17px;margin-top:4px}
+#remoteLogin .rl-status{text-align:center;font-size:14px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.05)}
+#remoteLogin .rl-status.err{background:rgba(255,90,90,.12);color:#ff9b9b}
+#remoteLogin .rl-status.busy{color:var(--accent,#6ea0ff)}
+#remoteLogin .rl-note{margin:0;text-align:center;font-size:12px;opacity:.55}
+#remoteLogin .rl-page{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+#remoteLogin .rl-stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:auto}
+#remoteLogin .rl-stage img{max-width:100%;max-height:100%;object-fit:contain;border-radius:12px;touch-action:manipulation}
+#remoteLogin .rl-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.7}
+#remoteLogin .rl-bar,#remoteLogin .rl-keys{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#remoteLogin .rl-bar input{flex:1;min-width:0}
