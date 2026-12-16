@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.83";
+    public const string Version = "1.0.84";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -137,6 +137,7 @@ partial class HitStudent : Form
         statusTimer.Tick += async delegate
         {
             await PollStatus(false);
+            CheckProgressFile();
             // The app often stays open for days: look for a new version every few hours, not only at start.
             if (DateTime.Now - lastUpdateCheck > TimeSpan.FromHours(4)) CheckForUpdate();
         };
@@ -445,6 +446,7 @@ partial class HitStudent : Form
         {
             case "ready":
                 SendSettings();
+                SendProgress();
                 foreach (var j in jobs) SendJob(j);
                 if (currentRemoteClient == null) CheckClipboard(false);
                 SendTimetable(); SendAcademic();
@@ -601,6 +603,8 @@ partial class HitStudent : Form
 
             // Folders
             case "chooseFolder": ChooseFolder(Str(m, "which")); break;
+            case "setRead": SetRead(m); break;
+            case "importRead": ImportRead(m); break;
             case "snapDone": settings["snapSeen"] = true; SaveSettings(); break;
             case "useHitOneDrive":
                 string hitOd = InstOneDrive();

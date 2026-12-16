@@ -910,12 +910,30 @@ function markCourseCard(name, pct) {
   tag.textContent = pct >= 100 ? 'מכין סיכומים...' : 'מוריד · ' + pct + '%';
 }
 
-const readKey = (course, num) => 'sumit-read|' + course + '|' + num;
-function isRead(course, num) { try { return localStorage.getItem(readKey(course, num)) === '1'; } catch (e) { return false; } }
+// The "finished reading" ticks live in the PC's progress file (in OneDrive), so every PC and the phone see the same ones.
+const readKey = (course, num) => course + '|' + num;
+function isRead(course, num) { return !!(S.readMarks && S.readMarks.has(readKey(course, num))); }
 function readCount(course) {
-  let n = 0;
-  try { const p = 'sumit-read|' + course + '|'; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(p) && localStorage.getItem(k) === '1') n++; } } catch (e) { }
+  let n = 0; const p = course + '|';
+  if (S.readMarks) S.readMarks.forEach(k => { if (k.startsWith(p)) n++; });
   return n;
+}
+function setRead(course, num, on) {
+  if (!S.readMarks) S.readMarks = new Set();
+  if (on) S.readMarks.add(readKey(course, num)); else S.readMarks.delete(readKey(course, num));
+  send({ type: 'setRead', course, num, on });
+}
+// Older versions kept the ticks in this browser only: hand them to the PC once, then forget them here.
+function importLocalReadMarks() {
+  try {
+    const keys = [], old = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sumit-read|')) { old.push(k); if (localStorage.getItem(k) === '1') keys.push(k.slice('sumit-read|'.length)); }
+    }
+    if (keys.length) send({ type: 'importRead', keys });
+    old.forEach(k => localStorage.removeItem(k));
+  } catch (e) { }
 }
 function courseCard(c, i) {
   const L = c.local || {};
@@ -1429,15 +1447,14 @@ function fillLecture(el, s) {
   if(quickPage){const quick=h('<button class="soft small quick-summary">פתח סיכום</button>');quick.onclick=e=>{e.stopPropagation();openViewer(quickPage,'הרצאה '+s.num+' · סיכום',L.lecturePdf||'',s.num);};go.append(quick);}
   else if (s.num > 0 && (L.files || L.transcripts) && !s.busy && !s.aiBusy) { const make = h('<button class="primary small">צור סיכום PDF</button>'); make.onclick = e => { e.stopPropagation(); requestLectureSummary(course, s); }; go.append(make); }
 
-  // "Finished reading" tick, kept per course and lecture in this browser profile.
+  // "Finished reading" tick, kept per course and lecture in the shared progress file.
   el.querySelector('.read-mark')?.remove();
   if (s.num > 0) {
-    const rkey = readKey(course.name, s.num);
     const getRead = () => isRead(course.name, s.num);
     const mark = h('<button class="read-mark" title="סימנתי שסיימתי לקרוא את ההרצאה"></button>');
     const paintRead = () => { const on = getRead(); mark.classList.toggle('on', on); mark.textContent = on ? '✓' : ''; el.classList.toggle('read-done', on); };
     // The card turns green only once the lecture is ticked as finished.
-    mark.onclick = e => { e.stopPropagation(); try { if (getRead()) localStorage.removeItem(rkey); else localStorage.setItem(rkey, '1'); } catch (er) {} paintRead(); paintCard(el, s); };
+    mark.onclick = e => { e.stopPropagation(); setRead(course.name, s.num, !getRead()); paintRead(); paintCard(el, s); };
     paintRead();
     el.querySelector('.lecture-head').insertBefore(mark, el.querySelector('.chevron'));
   }
@@ -2197,6 +2214,14 @@ function onMessage(m) {
   rememberCourseEvent(m);
   if (window.stonesHook) window.stonesHook(m);
   switch (m.type) {
+    case 'readMarks': {
+      const first = !S.readMarks;
+      S.readMarks = new Set(m.marks || []);
+      if (first) importLocalReadMarks();
+      if (S.courses) renderCourses();
+      if (S.view === 'course' && S.course) renderLectures();
+      break;
+    }
     case 'settings':
       S.settings = m; S.ready.settings = true; S.tasks = m.tasks || [];
       if (m.institute) { S.settings.institute = m.institute; applyInstitute(); }
