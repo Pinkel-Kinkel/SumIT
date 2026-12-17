@@ -344,7 +344,7 @@ for p in sys.argv[1:]:
             try
             {
                 File.WriteAllText(script, ExtractScript, new UTF8Encoding(false));
-                var r = await Exec("py", "-3 -W ignore -I " + Q(script) + " " + string.Join(" ", pdfs.Select(Q)), null, 180000,
+                var r = await Exec("py", "-3 -W ignore -X utf8 " + Q(script) + " " + string.Join(" ", pdfs.Select(Q)), null, 180000,
                     new Dictionary<string, string> { { "PYTHONIOENCODING", "utf-8" }, { "PYTHONUTF8", "1" } });
                 Diagnostic("extract-text","python",r.Item1==0?"success":"failed",r.Item1);
                 cacheable=r.Item1==0;

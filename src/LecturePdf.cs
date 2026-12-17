@@ -213,6 +213,7 @@ partial class HitStudent
 
         bool pageReady = File.Exists(StudyPagePath(course, num));
         string status = stopped ? "הסיכום נעצר. אפשר להתחיל שוב מתי שתרצה"
+            : result.Error && (result.Limit || IsUsageLimit(result.Text)) ? "נגמרה המכסה של ה-AI באמצע הסיכום" + (LimitResetText(result.Text).Length > 0 ? " (מתאפסת ב-" + LimitResetText(result.Text) + ")" : "") + ". מה שנכתב נשמר, ואפשר להמשיך אחר כך"
             : result.Error ? "נכשל: " + Trunc(result.Text, 160)
             : pdf != null && warning.Length == 0 ? "הסיכום של ההרצאה מוכן"
             : pdf != null ? "הסיכום מוכן (" + warning + ")"
@@ -292,7 +293,7 @@ partial class HitStudent
                 File.WriteAllText(script, MergeScript, new UTF8Encoding(false));
                 if (await EnsurePython(s => { }))
                 {
-                    var r = await Exec("py", "-3 -I " + Q(script) + " " + Q(outPdf) + " " + string.Join(" ", parts.Select(Q)), null, 180000,
+                    var r = await Exec("py", "-3 -X utf8 " + Q(script) + " " + Q(outPdf) + " " + string.Join(" ", parts.Select(Q)), null, 180000,
                         new Dictionary<string, string> { { "PYTHONIOENCODING", "utf-8" }, { "PYTHONUTF8", "1" } });
                     if (r.Item1 == 0 && File.Exists(outPdf)) return outPdf;
                     pdfFailure = "דפי התרגיל לא צורפו לקובץ, והם נמצאים בתיקיית התרגילים";
