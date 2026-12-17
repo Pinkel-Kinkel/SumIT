@@ -207,6 +207,8 @@ partial class HitStudent
                 }
                 await Task.Delay(500);
             }
+            // The sign-in page is back: press its button if the browser already filled the saved details.
+            if (await TryAutoMoodleLogin()) return lastMoodleState = "ready";
             return lastMoodleState = "login";
         }
         finally { moodleLock.Release(); }

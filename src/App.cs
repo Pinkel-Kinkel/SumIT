@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.87";
+    public const string Version = "1.0.88";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -767,6 +767,7 @@ partial class HitStudent : Form
             lastAiStatusMsg = new { type = "aiStatus", status = ai };
             Send(lastAiStatusMsg);
             string ms = await MoodleHeartbeat();
+            if (ms == "ready") autoLoginBlocked = false;   // signed in (also by hand): automatic sign-in may try again next time
             lastMoodleMsg = new { type = "moodle", state = ms, message = "" };
             Send(lastMoodleMsg);
             if (full && ms == "ready") LoadHome();
