@@ -33,6 +33,7 @@ partial class HitStudent
             string vtt = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nDr. Cohen: \u05E9\u05DC\u05D5\u05DD\n\n2\n00:00:05.000 --> 00:00:08.000\nDr. Cohen: \u05D4\u05D9\u05D5\u05DD \u05E0\u05DC\u05DE\u05D3\n";
             string txt = VttToText(vtt, "T");
             check("Transcript text", txt.Contains("[00:00:01] Dr. Cohen: \u05E9\u05DC\u05D5\u05DD \u05D4\u05D9\u05D5\u05DD \u05E0\u05DC\u05DE\u05D3"), txt.Replace("\n", " | "));
+            check("Core length counts text, not math or other parts", CoreWords("<h2 id=\"must\">x y</h2><h2 id=\"core\">a b</h2><p>w1 w2 $x^2+y$ <script>var q=1</script></p><h2 id=\"use\">u v</h2>") == 4, null);
             check("Secrets are encrypted", Unprotect(Protect("abc")) == "abc" && Protect("abc") != "abc", null);
 
             // The app page may only see its own folder.
