@@ -400,7 +400,8 @@ partial class HitStudent
         {
             string full = Path.GetFullPath(path);
             if (IsPathInsideRoot(full, StudyRoot) && File.Exists(full)
-                && Path.GetExtension(full).Equals(".html", StringComparison.OrdinalIgnoreCase))
+                && Path.GetExtension(full).Equals(".html", StringComparison.OrdinalIgnoreCase)
+                && !SummaryBeingWritten(full))
             {
                 PrepareStudyPage(full);
             }

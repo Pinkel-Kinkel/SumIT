@@ -20,6 +20,17 @@ partial class HitStudent
         File.WriteAllText(temp, json.Serialize(new { course = course, num = num, title = title, force = force, running = running }));
         if (File.Exists(file)) File.Replace(temp, file, null); else File.Move(temp, file);
     }
+    // True while the AI writes this page: opening it then would let PrepareStudyPage rewrite a half-written file.
+    bool SummaryBeingWritten(string fullPath)
+    {
+        foreach (string key in summaryRunning.ToList())
+        {
+            int bar = key.LastIndexOf('|'); int num;
+            if (bar < 0 || !int.TryParse(key.Substring(bar + 1), out num)) continue;
+            try { if (string.Equals(Path.GetFullPath(StudyPagePath(key.Substring(0, bar), num)), fullPath, StringComparison.OrdinalIgnoreCase)) return true; } catch { }
+        }
+        return false;
+    }
     async Task<AiResult> LecturePdfAsync(string course, int num, string title, bool open = false, bool force = false)
     {
         string key = course + "|" + num;
@@ -31,10 +42,13 @@ partial class HitStudent
         await summaryGate.WaitAsync();
         string page = StudyPagePath(course, num), backup = page + ".previous", partial = page + ".interrupted";
         string digest = Path.Combine(CourseDir(course), DigestRel(num).Replace('/', '\\'));
-        bool hadPage = File.Exists(page), hadDigest = File.Exists(digest), success = false;
-        string oldDigest = hadDigest ? File.ReadAllText(digest) : null;
+        bool hadPage = false, hadDigest = false, success = false;
+        string oldDigest = null;
         try
         {
+            // Inside the try: a file locked by OneDrive must not keep the queue locked until the app restarts.
+            hadPage = File.Exists(page); hadDigest = File.Exists(digest);
+            oldDigest = hadDigest ? File.ReadAllText(digest) : null;
             if (shuttingDown) return null;
             if (Stopped("sum|" + key))
             {
@@ -46,6 +60,13 @@ partial class HitStudent
             }
             if (hadPage) File.Copy(page, backup, true);
             if (hadDigest) File.Copy(digest, digest + ".previous", true);
+            // "Rebuild from the start": the AI must write a new page, not patch the old one or an old draft.
+            // The old page stays in .previous and comes back if the run fails.
+            if (force)
+            {
+                if (hadPage) File.Delete(page);
+                if (File.Exists(partial)) File.Delete(partial);
+            }
             SavePendingSummary(course, num, title, force, true);
             // A prior process may have stopped mid-write. Never serve that as a complete summary.
             string pdf = LecturePdfPath(course, num);
@@ -66,11 +87,18 @@ partial class HitStudent
             {
                 string pdf = LecturePdfPath(course, num);
                 if (File.Exists(pdf + ".previous")) File.Copy(pdf + ".previous", pdf, true);
-                if (File.Exists(page)) File.Copy(page, partial, true);
-                if (File.Exists(backup)) File.Copy(backup, page, true); else if (!hadPage && File.Exists(page)) File.Delete(page);
-                if (hadDigest) File.WriteAllText(digest, oldDigest); else if (File.Exists(digest)) File.Delete(digest);
+                try
+                {
+                    if (File.Exists(page)) File.Copy(page, partial, true);
+                    if (File.Exists(backup)) File.Copy(backup, page, true); else if (!hadPage && File.Exists(page)) File.Delete(page);
+                    if (hadDigest && oldDigest != null) File.WriteAllText(digest, oldDigest); else if (!hadDigest && File.Exists(digest)) File.Delete(digest);
+                }
+                catch (Exception ex) { if (!shuttingDown) Toast("לא הצלחתי להחזיר את הסיכום הקודם: " + Trunc(ex.Message, 100), true); }
             }
-            if (success && File.Exists(backup)) File.Delete(backup);
+            if (success)
+            {
+                try { if (File.Exists(backup)) File.Delete(backup); if (File.Exists(partial)) File.Delete(partial); } catch { }
+            }
             summaryQueued.Remove(key); summaryRunning.Remove(key); summaryProgress.Remove(key);
             bool wasStopped; aiStopped.TryRemove("sum|" + key, out wasStopped);
             summaryGate.Release();

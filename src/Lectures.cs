@@ -416,6 +416,7 @@ return out.length?'השיעורים לפי מיקומם במערכת (יום ו�
         if (path.Length == 0) return;
         string full = Path.GetFullPath(path), ext = Path.GetExtension(full).ToLowerInvariant();
         if (!(IsInside(full, StudyRoot) || IsInside(full, AppRoot)) || !File.Exists(full) || (ext != ".html" && ext != ".pdf")) return;
+        if (ext == ".html" && SummaryBeingWritten(full)) { Toast("הסיכום הזה נכתב עכשיו. אפשר לפתוח אותו כשהוא יסתיים", false); return; }
         if (ext == ".html") PrepareStudyPage(full);
         PlaceSite(m);
         site.CoreWebView2.Navigate(new Uri(full).AbsoluteUri);
