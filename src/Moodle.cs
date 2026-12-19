@@ -188,6 +188,11 @@ partial class HitStudent
                 }
                 catch { }
             }
+            // Already sitting on the sign-in pages (HIT's sign-in, an SMS code page): leave them alone. Loading Moodle
+            // again would start a new sign-in (and a new SMS code) and throw away what the student is typing there.
+            string here = moodle.Source == null ? "" : moodle.Source.ToString();
+            if (lastMoodleState == "login" && here.Length > 0 && (!here.StartsWith(MoodleBase, StringComparison.OrdinalIgnoreCase) || here.IndexOf("/login", StringComparison.OrdinalIgnoreCase) >= 0))
+                return lastMoodleState = "login";
             // The open page can be hours old and still look signed in after Moodle ended the session,
             // so load it again and judge the fresh page.
             moodle.CoreWebView2.Navigate(MoodleBase + "/my/");

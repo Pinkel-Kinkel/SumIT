@@ -57,6 +57,9 @@ partial class HitStudent
     async Task<bool> TryAutoMoodleLogin()
     {
         if (autoLoginBlocked || moodle == null || moodle.CoreWebView2 == null) return false;
+        // After HIT asked for an SMS code, no automatic press for 12 hours (kept across restarts): each press sends a code.
+        DateTime pausedUntil;
+        if (DateTime.TryParse(Str(settings, "autoLoginPausedUntil"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out pausedUntil) && DateTime.UtcNow < pausedUntil) return false;
         if (DateTime.UtcNow - lastAutoLogin < TimeSpan.FromMinutes(3)) return false;
         // The browser fills the saved password a moment after the page loads.
         Dictionary<string, object> p = null;
@@ -89,7 +92,9 @@ partial class HitStudent
         }
         // Still on a sign-in page: a wrong saved password, or a step that needs the student (a code). Stop trying.
         var after = await ProbeLoginPage();
-        if (Bool(after, "form")) autoLoginBlocked = true;
+        // Either way stop: an extra step is usually an SMS code, and pressing again would send the student another one.
+        autoLoginBlocked = true;
+        if (!Bool(after, "form")) { settings["autoLoginPausedUntil"] = DateTime.UtcNow.AddHours(12).ToString("o", CultureInfo.InvariantCulture); SaveSettings(); }
         Diagnostic("moodleAutoLogin", "", Bool(after, "form") ? "still-login" : "extra-step");
         return false;
     }
