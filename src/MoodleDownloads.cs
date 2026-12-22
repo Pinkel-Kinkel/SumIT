@@ -163,13 +163,15 @@ partial class HitStudent
                             if (Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)) saved += UnpackZip(path, dest, discover ? what : null, 0, name + " " + Path.GetFileName(path));
                             else if (!discover) saved++;
                             else {
-                                bool matches = (what == "exams" ? ExamName : SyllabusName).IsMatch(Path.GetFileName(path)) || (mod != "resource" && mod != "file");
+                                bool matches = (what == "exams" ? ExamName : SyllabusName).IsMatch(Path.GetFileName(path)) || (what == "exams" && mod != "resource" && mod != "file");
                                 if (!matches && what == "syllabus") {
                                     string sample = await ExtractTexts(new[] { path });
                                     matches = LooksLikeSyllabus(sample);
                                 }
-                                if (matches) { File.Copy(path, Path.Combine(dest, Path.GetFileName(path)), true); saved++; }
+                                if (matches) { File.Copy(path, DownloadTarget(dest, Path.GetFileName(path), f, new FileInfo(path).Length), true); saved++; }
                             }
+                            // The discovery copy was only for a look inside; it must not pile up in the student's OneDrive.
+                            if (discover) try { File.Delete(path); } catch { }
                         }
 
                     }

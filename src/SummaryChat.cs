@@ -126,17 +126,18 @@ partial class HitStudent
 
     // A question in the chat: everything it needs is already in the prompt, so Claude runs without the course's tools, skills
     // or MCP servers (only Read, for an attached image), at a moderate effort, and the answer is shown while it is written.
-    Task<AiResult> RunClaudeChat(string dir, string prompt, string model, bool readImages, Action<string> partial)
+    async Task<AiResult> RunClaudeChat(string dir, string prompt, string model, bool readImages, Action<string> partial)
     {
         string claude = FindClaude();
-        if (claude == null) return Task.FromResult(new AiResult { Error = true, Text = "Claude לא מותקן" });
+        if (claude == null) return new AiResult { Error = true, Text = "Claude לא מותקן" };
         string args = "-p --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --disable-slash-commands"
             + " --model " + Q(string.IsNullOrEmpty(model) ? "sonnet" : model) + " --effort medium"
             + " --tools " + Q(readImages ? "Read" : "");
         var text = new System.Text.StringBuilder();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         long lastSent = 0;
-        return RunStream("summary-chat|" + Guid.NewGuid().ToString("N"), claude, args, dir, prompt, null, line =>
+        string runKey = "summary-chat|" + Guid.NewGuid().ToString("N");
+        var run = RunStream(runKey, claude, args, dir, prompt, null, line =>
         {
             var ev = json.Deserialize<Dictionary<string, object>>(line);
             string t = Str(ev, "type");
@@ -154,6 +155,11 @@ partial class HitStudent
             lastSent = clock.ElapsedMilliseconds;
             partial(text.ToString());
         });
+        // A hung process would keep the chat (and the flashcards) of every course locked until a restart.
+        if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromMinutes(6))) == run) return await run;
+        System.Diagnostics.Process hung;
+        if (aiRuns.TryRemove(runKey, out hung)) KillTree(hung);
+        return new AiResult { Error = true, Text = "ה-AI לא ענה בזמן. נסה שוב" };
     }
 
     async void AskSummary(Dictionary<string, object> m)

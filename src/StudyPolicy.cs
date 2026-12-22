@@ -135,18 +135,34 @@ partial class HitStudent
                 bool valid = false;
                 if (opening != null) {
                     string tag = Regex.Match(opening.Value, @"^<(\w+)").Groups[1].Value;
-                    int end = body.IndexOf("</" + tag, opening.Index + opening.Length, StringComparison.OrdinalIgnoreCase);
+                    int end = -1, open = 1;   // the statement's own closing tag, past any inner <div> of a figure or table
+                    foreach (Match t in Regex.Matches(body.Substring(opening.Index + opening.Length), "<(/?)" + tag + @"\b[^>]*>", RegexOptions.IgnoreCase))
+                    {
+                        open += t.Groups[1].Length > 0 ? -1 : 1;
+                        if (open == 0) { end = opening.Index + opening.Length + t.Index; break; }
+                    }
                     var nested = Regex.Match(body, @"<details\b", RegexOptions.IgnoreCase);
                     if (end > opening.Index && (!nested.Success || opening.Index < nested.Index)) {
-                        string text = Regex.Replace(body.Substring(opening.Index + opening.Length, end - opening.Index - opening.Length), "<[^>]+>", "");
-                        valid = !string.IsNullOrWhiteSpace(WebUtility.HtmlDecode(text)) && QuestionAttribute(opening.Value, "data-source").Trim().Length > 0;
+                        string inner = body.Substring(opening.Index + opening.Length, end - opening.Index - opening.Length), text = Regex.Replace(inner, "<[^>]+>", "");
+                        valid = (Regex.IsMatch(inner, @"<(img|svg)\b", RegexOptions.IgnoreCase) || !string.IsNullOrWhiteSpace(WebUtility.HtmlDecode(text))) && QuestionAttribute(opening.Value, "data-source").Trim().Length > 0;
                     }
                 }
                 if (!valid) missing.Add(frame.Item3.Length > 0 ? frame.Item3 : "תרגיל ללא מזהה");
             }
         }
         foreach (var frame in stack.Where(f => f.Item1)) missing.Add(frame.Item3.Length > 0 ? frame.Item3 : "תרגיל לא סגור");
-        if (count == 0) missing.Add("לא נמצאו כרטיסי תרגילים עם נוסח שאלה");
+        if (count == 0) missing.Add(NoQuestionCards);
+        return missing;
+    }
+
+    const string NoQuestionCards = "לא נמצאו כרטיסי תרגילים עם נוסח שאלה";
+    // A lecture without exercise sheets may have no question cards; a finished summary is not thrown away for that.
+    List<string> MissingStatementsIn(string html, string course, int num)
+    {
+        var missing = MissingQuestionStatements(html);
+        string dir = Path.Combine(LectureDir(course, num), Exercises);
+        bool sheets = Directory.Exists(dir) && Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Any(f => !f.EndsWith(".url", StringComparison.OrdinalIgnoreCase));
+        if (!sheets) missing.Remove(NoQuestionCards);
         return missing;
     }
 
@@ -155,14 +171,14 @@ partial class HitStudent
         string page = StudyPagePath(course, num);
         result = await EnsureTeachingFigures(key, course, num, result, status);
         if (result == null || result.Error || !File.Exists(page)) return result;
-        var missing = MissingQuestionStatements(File.ReadAllText(page));
+        var missing = MissingStatementsIn(File.ReadAllText(page), course, num);
         if (missing.Count == 0) return await EnsureLeanCore(key, course, num, result, status);
         status("משלים את נוסחי השאלות מתוך המקור…");
         var repair = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + SummaryScopeInstructions(course, num) + CompleteQuestionPolicy
             + "תקן את דף הסיכום הקיים: \"" + page + "\". בבדיקת המבנה חסרים נוסחים או מקורות בתרגילים: " + string.Join(", ", missing)
             + ". קרא את דפי התרגילים המקוריים והשלם אותם. שמור את הפתרונות, העוגנים ועיצוב הדף; אל תמציא נתונים כדי לעבור את הבדיקה." + WorkAlone);
         if (repair == null || repair.Error) return repair ?? new AiResult { Error = true, Text = "השלמת נוסחי השאלות לא הסתיימה" };
-        missing = File.Exists(page) ? MissingQuestionStatements(File.ReadAllText(page)) : new List<string> { "דף הסיכום חסר" };
+        missing = File.Exists(page) ? MissingStatementsIn(File.ReadAllText(page), course, num) : new List<string> { "דף הסיכום חסר" };
         if (missing.Count > 0) return new AiResult { Error = true, Provider = result.Provider, Text = "הסיכום עדיין חסר נוסחי שאלות או מקורות: " + string.Join(", ", missing) };
         return await EnsureLeanCore(key, course, num, result, status);
     }

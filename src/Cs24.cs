@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 partial class HitStudent
 {
     const string Cs24Base = "https://cs24.co.il";
-    const string Cs24DefaultRoot = "https://cs24.co.il/drive?d=e47d12";
+    const string Cs24DefaultRoot = "https://cs24.co.il/drive?d=1229cd";
     const int Cs24MaxFiles = 400;
 
     WebView2 cs24View;
@@ -85,11 +85,32 @@ return [...document.querySelectorAll('a[href^=""/drive?d=""], a[href^=""/drive?f
         return d[a.Length, b.Length];
     }
 
+    List<Cs24Entry> cs24Folders; string cs24FoldersRoot; DateTime cs24FoldersAt;
     async Task<Cs24Entry> Cs24FindCourse(string course)
     {
         string root = Str(settings, "cs24Root");
         if (root.Length == 0) root = Cs24DefaultRoot;
-        var best = (await Cs24List(root)).Where(e => e.Folder).Select(e => new { e, s = Cs24Match(course, e.Name) }).Where(x => x.s > 0).OrderByDescending(x => x.s).FirstOrDefault();
+        // The courses sit under department / year folders, so the folders are walked a few levels down (once a session).
+        if (cs24Folders == null || cs24FoldersRoot != root || DateTime.UtcNow - cs24FoldersAt > TimeSpan.FromHours(12))
+        {
+            var all = new List<Cs24Entry>(); var seen = new HashSet<string> { root };
+            var queue = new Queue<Tuple<string, int>>(); queue.Enqueue(Tuple.Create(root, 0));
+            int listed = 0;
+            while (queue.Count > 0 && listed < 60)
+            {
+                var cur = queue.Dequeue(); listed++;
+                foreach (var e in await Cs24List(cur.Item1))
+                {
+                    if (!e.Folder || !seen.Add(e.Href)) continue;
+                    all.Add(e);
+                    if (cur.Item2 < 2) queue.Enqueue(Tuple.Create(e.Href, cur.Item2 + 1));
+                }
+                Progress(course, "מחפש את הקורס ב-CS24 (" + listed + " תיקיות נבדקו)...", 0);
+            }
+            if (all.Count > 0) { cs24Folders = all; cs24FoldersRoot = root; cs24FoldersAt = DateTime.UtcNow; }
+            else return null;
+        }
+        var best = cs24Folders.Select(e => new { e, s = Cs24Match(course, e.Name) }).Where(x => x.s > 0).OrderByDescending(x => x.s).FirstOrDefault();
         return best == null ? null : best.e;
     }
 

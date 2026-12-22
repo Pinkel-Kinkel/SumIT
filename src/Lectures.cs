@@ -46,6 +46,9 @@ partial class HitStudent
         SaveMeta(course, meta); SendCourseLocal(course);
     }
 
+    // Recordings (hundreds of MB, read through their transcript) and unfinished downloads are not hashed.
+    static readonly HashSet<string> FingerprintSkip = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".mp4", ".mkv", ".webm", ".m4a", ".mp3", ".wav", ".avi", ".mov", ".part", ".tmp", ".ytdl" };
+
     string LectureFingerprint(string course, int num)
     {
         var files = new List<string>();
@@ -53,7 +56,7 @@ partial class HitStudent
         {
             string dir = LectureDir(course, i);
             if (Directory.Exists(dir)) files.AddRange(Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
-                .Where(f => !f.Contains("\\" + PointersFolder + "\\") && !IsSummaryFile(f) && Path.GetExtension(f).ToLowerInvariant() != ".mp4"));
+                .Where(f => !f.Contains("\\" + PointersFolder + "\\") && !IsSummaryFile(f) && !FingerprintSkip.Contains(Path.GetExtension(f)) && !Path.GetFileName(f).StartsWith("~$")));
         }
         // New exams/syllabus guidance change priorities even if lecture files stay the same.
         foreach (string area in new[] { Exams, CourseInfoFolder, General }) {
@@ -67,7 +70,11 @@ partial class HitStudent
             // Hash source content, not generated pages, so a repeat request costs no AI tokens.
             var source = new System.Text.StringBuilder("lecture-v3|" + StudyPolicyVersion + "|");
             foreach (string file in files.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                using (var stream = File.OpenRead(file)) source.Append(file).Append(Convert.ToBase64String(hash.ComputeHash(stream)));
+            {
+                // A file open in Word or PowerPoint must not stop the summary.
+                try { using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) source.Append(file).Append(Convert.ToBase64String(hash.ComputeHash(stream))); }
+                catch (IOException) { var fi = new FileInfo(file); source.Append(file).Append(fi.Length).Append(':').Append(fi.LastWriteTimeUtc.Ticks); }
+            }
             return Convert.ToBase64String(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(source.ToString())));
         }
     }
@@ -121,7 +128,7 @@ partial class HitStudent
                 num = Int(x, "num"), title = Str(x, "title"), date = Str(x, "date"),
                 summaryNotes = SummaryNotes(course, Int(x, "num")), formatOutdated = FormatOutdated(course, Int(x, "num")), due = Str(x, "due"), items = new object[0], local = LocalInfo(course, Int(x, "num")),
                 // A summary that is being made keeps its progress when the student walks away and comes back.
-                running = summaryRunning.Contains(course + "|" + Int(x, "num")) || summaryQueued.Contains(course + "|" + Int(x, "num")),
+                running = aiRuns.ContainsKey("sum|" + course + "|" + Int(x, "num")) || summaryRunning.Contains(course + "|" + Int(x, "num")) || summaryQueued.Contains(course + "|" + Int(x, "num")),
                 progress = summaryProgress.ContainsKey(course + "|" + Int(x, "num")) ? summaryProgress[course + "|" + Int(x, "num")] : null
             }).ToList();
     }
@@ -354,10 +361,10 @@ return out.length?'השיעורים לפי מיקומם במערכת (יום ו�
                 string title = c.DocumentTitle ?? "";
                 // The portal's menu names every page ("לוח בחינות", "מערכת שעות"), so the kind comes from what the page shows.
                 string kind = grid.Length > 0 ? "מערכת שעות" : System.Text.RegularExpressions.Regex.IsMatch(text, "מועד\\s*[אבג]") ? "לוח בחינות" : SafeName(string.IsNullOrWhiteSpace(title) ? "דף מהפורטל" : title);
-                if (text.Trim().Length > 80) File.WriteAllText(Path.Combine(dir, kind + ".txt"), text, new System.Text.UTF8Encoding(true));
+                if (text.Trim().Length <= 80) { Toast("הדף עוד ריק. פתח בפורטל את \"מבנה יומן\" או \"לוח בחינות\" ולחץ שוב", true); return; }
+                File.WriteAllText(Path.Combine(dir, kind + ".txt"), text, new System.Text.UTF8Encoding(true));
                 try { var ps = env.CreatePrintSettings(); ps.ShouldPrintBackgrounds = true; ps.ShouldPrintHeaderAndFooter = false; await c.PrintToPdfAsync(Path.Combine(dir, kind + ".pdf"), ps); } catch { }
                 try { using (var fs = File.Create(Path.Combine(dir, kind + ".png"))) await c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs); } catch { }
-                if (text.Trim().Length <= 80) Toast("הדף עוד ריק. פתח בפורטל את \"מבנה יומן\" או \"לוח בחינות\" ולחץ שוב", true);
             }
             ImportTimetable(null, true);
         }
@@ -418,6 +425,7 @@ return out.length?'השיעורים לפי מיקומם במערכת (יום ו�
         if (!(IsInside(full, StudyRoot) || IsInside(full, AppRoot)) || !File.Exists(full) || (ext != ".html" && ext != ".pdf")) return;
         if (ext == ".html" && SummaryBeingWritten(full)) { Toast("הסיכום הזה נכתב עכשיו. אפשר לפתוח אותו כשהוא יסתיים", false); return; }
         if (ext == ".html") PrepareStudyPage(full);
+        CloseSitePopup();   // the portal's window lies over the page and would hide the summary
         PlaceSite(m);
         site.CoreWebView2.Navigate(new Uri(full).AbsoluteUri);
         sitePanel.Visible = true;

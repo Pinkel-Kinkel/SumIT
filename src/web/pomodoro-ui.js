@@ -67,7 +67,7 @@ function pomoBig() {
     <b class="pomo-big-phase"></b><small class="pomo-big-label" dir="auto"></small><div class="pomo-dots" aria-hidden="true"></div>
     <div class="pomo-big-ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="trk" cx="22" cy="22" r="19"/><circle class="bar" cx="22" cy="22" r="19" pathLength="100"/></svg><b class="pomo-big-time" dir="ltr" aria-live="off"></b></div>
     <small class="pomo-big-next"></small>
-    <div class="pomo-big-btns"><button type="button" data-act="toggle" class="primary pomo-big-toggle"></button><button type="button" data-act="skip" class="ghost">דלג לשלב הבא</button><button type="button" data-act="reset" class="ghost">אפס</button><button type="button" data-close class="ghost">סגור</button></div>
+    <div class="pomo-big-btns"><button type="button" data-act="toggle" class="primary pomo-big-toggle"></button><button type="button" data-act="skip" class="ghost">דלג לשלב הבא</button><button type="button" data-act="reset" class="ghost">אפס</button><button type="button" data-act="cfg" class="ghost">הגדרות</button><button type="button" data-close class="ghost">סגור</button></div>
   </div></dialog>`);
   document.body.append(dialog);
   dialog.addEventListener('click', (e) => {
@@ -217,7 +217,7 @@ function pomoSettings() {
     dialog.querySelectorAll('[data-n]').forEach(i => { next[i.dataset.n] = i.value; });
     dialog.querySelectorAll('[data-c]').forEach(i => { next[i.dataset.c] = i.checked; });
     next.soundKind = dialog.querySelector('[data-kind]').value; next.volume = dialog.querySelector('[data-volume]').value;
-    pomo.cfg = Pomodoro.config(next); pomoSave(); pomoAlert(); pomoRender(); dialog.close();
+    pomo.cfg = Pomodoro.config(next); pomo.state = Pomodoro.sanitize(pomo.state, pomo.cfg); pomoSave(); pomoAlert(); pomoRender(); dialog.close();
   };
   dialog.addEventListener('close', () => dialog.remove());
   dialog.showModal();

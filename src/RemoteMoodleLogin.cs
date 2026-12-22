@@ -49,6 +49,7 @@ partial class HitStudent
         var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         try
         {
+            if (type == "moodleLoginCancel") { moodleCancelled = true; return; }   // closed on the phone: stop waiting, free the PC
             if (type == "moodleLoginFrame")
             {
                 if (remoteLoginFrameBusy) return;

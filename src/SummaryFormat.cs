@@ -28,7 +28,10 @@ partial class HitStudent
             if (string.IsNullOrEmpty(StudyRoot) || !Directory.Exists(StudyRoot)) return list;
             foreach (string cd in Directory.GetDirectories(StudyRoot))
             {
+                // The course's real name: a folder name loses characters like ':' and then nothing on the course page matches it.
                 string course = Path.GetFileName(cd);
+                var known = lastCourses == null ? null : lastCourses.FirstOrDefault(c => string.Equals(SafeName(Str(c, "name")), course, StringComparison.OrdinalIgnoreCase));
+                if (known != null) course = Str(known, "name");
                 var meta = LoadMeta(course);
                 var rows = meta.ContainsKey("lectures") ? meta["lectures"] as ArrayList : null;
                 if (rows == null) continue;

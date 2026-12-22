@@ -42,6 +42,15 @@ function rememberCourseEvent(m) {
   }
   if (m.type === 'courseLocal' && S.courses) {const c=S.courses.find(c=>c.name===name);if(c)c.local=m.local;}
 }
+// The app knows which summaries are really being made. What this page remembered can be old (a phone that slept missed the end).
+function syncSummaryRuns(course, rows) {
+  const r = runtimeFor(course);
+  (rows || []).forEach(row => {
+    const s = r.sections.get(row.num); if (!s || row.running === undefined) return;
+    if (row.running) { s.aiBusy = true; if (row.progress) Object.assign(s, { pct: row.progress.pct, eta: row.progress.eta, pctText: row.progress.text }); }
+    else if (s.aiBusy) Object.assign(s, { aiBusy: false, busy: false, pct: null });
+  });
+}
 function restoreCourseRuntime(render=false) {
   if (!S.course) return;
   const r=runtimeFor(S.course.name), running=k=>!!r.operations.get(k);
@@ -479,7 +488,7 @@ function renderBanners() {
   if (syncTotal() > 0) b.append(bannerEl(`חברים שיתפו איתך ${syncTotal()} סיכומים לקורסים שלך`, 'לקורסים', () => show('courses')));
   if (S.moodle === 'login' && !(S.courses && S.courses.length)) b.append(bannerEl('צריך להתחבר ל-Moodle כדי לראות את הקורסים', 'התחבר', connectMoodle, 'warn'));
   // 'login' means the Moodle sign-in is missing or expired (e.g. a new computer); a silent retry can't fix that, so offer the sign-in.
-  else if (S.moodle === 'login') b.append(bannerEl('צריך להתחבר שוב ל-Moodle. הקורסים והחומר שכבר הורדת פתוחים כרגיל', 'התחבר', connectMoodle));
+  else if (S.moodle === 'login' || S.moodle === 'error') b.append(bannerEl('צריך להתחבר שוב ל-Moodle. הקורסים והחומר שכבר הורדת פתוחים כרגיל', 'התחבר', connectMoodle));
 }
 function bannerEl(text, action, fn, cls = '') {
   const el = h(`<div class="banner ${cls}"><span data-ic="${cls ? 'alert' : 'sparkles'}"></span><span class="grow">${text}</span><button class="small">${esc(action)}</button></div>`);
@@ -1493,7 +1502,7 @@ function fillLecture(el, s) {
   if (!instTechnion() && !isManual()) btn('book', 'חומר מ-CS24', 'ghost pc-only', () => lectureSource(s.num, 'cs24', 'slides'));
   btn('plus', 'קבצים מהמחשב', 'ghost pc-only', () => send({ type: 'addFiles', course: course.name, folder: String(s.num), kind: '' }));
   btn('plus','סיכום של חבר (ZIP / OneDrive)','soft pc-only',()=>showSummaryImport(course.name,s.num));
-  (L.sharedSummaries||[]).forEach(item=>btn('book','סיכום חבר: '+item.title,'soft',()=>openViewer(item.path,item.title,'',s.num)));
+  (L.sharedSummaries||[]).forEach(item=>btn('book','סיכום חבר: '+esc(item.title),'soft',()=>openViewer(item.path,item.title,'',s.num)));
   // The main thing per lecture: the summary with the homework (how to answer, and where each question comes from).
   if (s.aiBusy) btn('x', 'עצור', 'danger', () => send({ type: 'cancelAi', key: `sum|${course.name}|${s.num}` }));
   else if (s.num > 0 && (L.lecturePdf || L.studyPage)) {
@@ -1846,6 +1855,7 @@ function openViewer(path, title, pdf, lec, course) {
   S.viewer = { path, title, pdf, lec, course };
   $('summaryChat').hidden = true;
   $('viewerShareNote').hidden = true;
+  $('portalHint').hidden = true;
   $('viewerTitle').textContent = title;
   $('viewerPdf').hidden = !pdf;
   show('sites');
@@ -1919,7 +1929,7 @@ new ResizeObserver(() => placeSite(false)).observe($('siteHost'));
     const on = S.view === 'sites' && !!document.querySelector('dialog[open], .overlay:not([hidden])');
     if (on === covered) return;
     covered = on;
-    if (on) send({ type: 'hideSite' }); else { send({ type: 'revealSite' }); placeSite(false); }
+    if (on) send({ type: 'hideSite' }); else if (S.view === 'sites') { send({ type: 'revealSite' }); placeSite(false); }
   };
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(check); } })
     .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
@@ -2051,7 +2061,8 @@ function renderSettings() {
   $('optFallback').checked = st.autoFallback !== false; $('optPdfDark').checked = !!st.pdfDark;
   $('refreshSummariesRow').hidden = !st.outdatedSummaries;
   $('refreshSummariesText').textContent = st.outdatedSummaries ? (st.outdatedSummaries === 1 ? 'סיכום אחד נבנה בפורמט הקודם.' : st.outdatedSummaries + ' סיכומים נבנו בפורמט הקודם.') + ' בפורמט החדש ההסבר מתחיל מאפס: הקשר לפני נוסחה, כל דוגמה מוסברת עד הסוף, וכל שאלה בשיעורי הבית כוללת את מה שצריך כדי לפתור אותה. הבנייה מחדש משתמשת ב-AI (אחד אחרי השני) והסיכום הישן נשמר אם היא נכשלת.' : '';
-  ['optSync','optRec','optUpdate'].forEach(id => { $(id).checked = false; $(id).closest('.setting').hidden = true; });
+  ['optSync','optRec'].forEach(id => { $(id).checked = false; $(id).closest('.setting').hidden = true; });
+  $('optUpdate').checked = false; $('optUpdate').closest('.toggle').hidden = true;   // the row also holds the version and "check now"
   $('versionText').textContent = `SumIT ${st.version || ''} · מתעדכנת לבד כשיוצאת גרסה חדשה`;
   applyTheme(st.theme || 'system');
 }
@@ -2256,6 +2267,7 @@ function onMessage(m) {
     case 'course': {
       if (!S.course || S.course.id !== m.id) break;
       S.sourceSections = m.sections;
+      syncSummaryRuns(m.name, m.local.lectures);
       S.sections = (m.local.lectures || []).map(s => Object.assign(s, { status: '', busy: false }, lectureState(s)));
       S.local = m.local; S.notability = m.notability;
       if (document.activeElement !== $('lecturer')) $('lecturer').value = m.lecturer || '';
@@ -2302,6 +2314,7 @@ function onMessage(m) {
       break;
     }
     case 'courseLocal':
+      if (m.local) syncSummaryRuns(m.course, m.local.lectures);
       if (!S.course || S.course.name !== m.course) break;
       {
         // The same data again (e.g. after a file finished downloading) changes nothing, so the screen is left alone.
@@ -2443,7 +2456,7 @@ function onMessage(m) {
       break;
     }
     case 'academicCalendar': S.academic = m.data; if (S.view === 'course') renderLectures(); break;
-    case 'siteNav': followSummaryNavigation(m.url); { const onPortal = (instTechnion() ? /cheesefork\.cf/i : /webrashim\.hit\.ac\.il/i).test(m.url || ''); if (document.getElementById('portalHint').hidden === onPortal) { $('portalHint').hidden = !onPortal; requestAnimationFrame(() => placeSite(true)); } } { const oneFile = /\/pluginfile\.php\//i.test(m.url || ''); $('siteGetAllText').textContent = oneFile ? 'הורד את הקובץ לכאן' : 'הורד את כל הקבצים כאן'; $('siteGetAll').title = oneFile ? 'מוריד את הקובץ הפתוח אל הקורס והתיקייה שנבחרו' : 'מוריד את כל הקבצים שבתיקייה או בדף הפתוח (Moodle או CS24) אל הקורס והתיקייה שנבחרו'; } $('siteUrl').textContent = m.url || ''; $('siteBack').disabled = !m.canBack; $('siteForward').disabled = !m.canForward; break;
+    case 'siteNav': followSummaryNavigation(m.url); { const onPortal = (instTechnion() ? /cheesefork\.cf/i : /webrashim\.hit\.ac\.il/i).test(m.url || ''); if (document.getElementById('portalHint').hidden === onPortal) { $('portalHint').hidden = !onPortal; requestAnimationFrame(() => placeSite(false)); } } { const oneFile = /\/pluginfile\.php\//i.test(m.url || ''); $('siteGetAllText').textContent = oneFile ? 'הורד את הקובץ לכאן' : 'הורד את כל הקבצים כאן'; $('siteGetAll').title = oneFile ? 'מוריד את הקובץ הפתוח אל הקורס והתיקייה שנבחרו' : 'מוריד את כל הקבצים שבתיקייה או בדף הפתוח (Moodle או CS24) אל הקורס והתיקייה שנבחרו'; } $('siteUrl').textContent = m.url || ''; $('siteBack').disabled = !m.canBack; $('siteForward').disabled = !m.canForward; break;
     case 'timetable': S.timetable = m.data; renderTimetable(); if (S.view === 'home') renderHome(); if (S.view === 'course' && S.course) renderCourseHeader(); break;
     case 'prepStatus':
       S.prep = m.busy ? m : null; renderBanners();
@@ -2678,6 +2691,7 @@ function renderTasks(box) {
     e.preventDefault();
     const title = form.querySelector('[data-t-title]').value.trim(); if (!title) return form.querySelector('[data-t-title]').focus();
     S.tasks.push({ id: String(Date.now()) + Math.random().toString(36).slice(2, 6), title, course: form.querySelector('[data-t-course]').value, due: form.querySelector('[data-t-due]').value, done: false });
+    form.querySelector('[data-t-title]').value = '';   // the redraw keeps a half-written title, not the one just added
     saveTasks();
   };
   box.append(form);

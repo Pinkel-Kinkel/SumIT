@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.93";
+    public const string Version = "1.0.94";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -92,6 +92,7 @@ partial class HitStudent : Form
         zoomPanel = LoginPanel(zoom, "\u05D4\u05EA\u05D7\u05D1\u05E8 \u05DC-Zoom \u05E2\u05DD \u05D4\u05DE\u05E9\u05EA\u05DE\u05E9 \u05E9\u05DC HIT. \u05D6\u05D4 \u05E7\u05D5\u05E8\u05D4 \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA, \u05D5\u05D4\u05D4\u05D5\u05E8\u05D3\u05D4 \u05EA\u05DE\u05E9\u05D9\u05DA \u05DC\u05D1\u05D3.",
             delegate { if (working) zoomCancelled = true; ui.BringToFront(); });
         moodle = new WebView2 { Dock = DockStyle.Fill };
+        moodle.NavigationCompleted += delegate { moodleMovedAt = DateTime.UtcNow; };
         moodlePanel = LoginPanel(moodle, "\u05D4\u05EA\u05D7\u05D1\u05E8 \u05E2\u05DD \u05E9\u05DD \u05D4\u05DE\u05E9\u05EA\u05DE\u05E9 \u05D5\u05D4\u05E1\u05D9\u05E1\u05DE\u05D4 \u05E9\u05DC \u05D4\u05DE\u05D5\u05E1\u05D3. \u05D6\u05D4 \u05E7\u05D5\u05E8\u05D4 \u05E4\u05E2\u05DD \u05D0\u05D7\u05EA \u05D1\u05DC\u05D1\u05D3.",
             delegate { moodleCancelled = true; ui.BringToFront(); });
         site = new WebView2 { Dock = DockStyle.Fill };
@@ -131,6 +132,7 @@ partial class HitStudent : Form
             CancelAgyLogin();
             foreach (var p in aiRuns.Values.ToList()) KillTree(p);
             foreach (var p in helperRuns.ToList()) KillTree(p);
+            if (downloadProcess != null) KillTree(downloadProcess);
             // A downloaded update is put in place on the way out, so the next start is the new version.
             if (stagedUpdateDir != null && !restartingForUpdate) ApplyUpdate(false);
         };
@@ -540,7 +542,7 @@ partial class HitStudent : Form
             case "setInstitute": SetInstitute(Str(m, "institute")); break;
             case "setMoodleUrl": SetMoodleUrl(Str(m, "url")); break;
             case "connectMoodle": ConnectMoodle(); break;
-            case "moodleLoginFrame": case "moodleLoginTap": case "moodleLoginScroll": case "moodleLoginType": case "moodleLoginKey": case "moodleLoginInfo": case "moodleLoginSubmit":
+            case "moodleLoginFrame": case "moodleLoginTap": case "moodleLoginScroll": case "moodleLoginType": case "moodleLoginKey": case "moodleLoginInfo": case "moodleLoginSubmit": case "moodleLoginCancel":
                 RemoteMoodleLogin(type, m, currentRemoteClient); break;
             case "addCourse": AddManualCourse(Str(m, "name")); break;
             case "syncState": case "pickSyncFolder": case "findSyncFolder": case "openSyncLink": case "syncPublish": case "syncImport": case "removeFriendFolder": case "setCourseShare": case "openShareFolder": case "pickShareFolder": case "syncDecline": case "exportCourseZip": case "importCourseZip": SyncMessage(type, m); break;

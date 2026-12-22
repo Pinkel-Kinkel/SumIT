@@ -123,14 +123,17 @@ partial class HitStudent
 
     void QueueLectureRecording(string course, int lecture, string url, string name = "")
     {
-        QueueRecording(course, lecture, url, true, name);
+        if (!QueueRecording(course, lecture, url, true, name)) Toast("ההקלטה לא נוספה: היא כבר בהורדה, או שהקורס או מספר ההרצאה לא נמצאו", true);
     }
 
     // manual = the user pasted this link into the lesson, so download it even if it was downloaded before.
     bool QueueRecording(string course, int num, string url, bool manual, string customName = "")
     {
-        if (!manual || num < 1 || num > 200 || !Directory.Exists(LectureDir(course, num))) return false;
-        if (Path.GetExtension(customName).Equals(".mp4", StringComparison.OrdinalIgnoreCase)) customName = Path.GetFileNameWithoutExtension(customName);
+        if (!manual || string.IsNullOrWhiteSpace(course) || num < 1 || num > 200 || !Directory.Exists(CourseDir(course))) return false;
+        Directory.CreateDirectory(LectureDir(course, num));
+        // Not Path.GetExtension: it throws on a Hebrew name with a quote mark in it (מד"ר).
+        customName = (customName ?? "").Trim();
+        if (customName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) customName = customName.Substring(0, customName.Length - 4);
         var meta = LoadMeta(course);
         var done = meta.ContainsKey("recordings") ? ((ArrayList)meta["recordings"]).Cast<object>().Select(o => o.ToString()).ToList() : new List<string>();
         string id = url.Split('?')[0];
@@ -208,8 +211,15 @@ partial class HitStudent
             if (job.Finished != null) { try { job.Finished(job); } catch { } }
         }
         working = false;
-        ui.BringToFront();
+        RestoreUiFront();
         if (zoom.CoreWebView2 != null) zoom.CoreWebView2.Navigate("about:blank");
+    }
+
+    // The app's page comes forward again, and the summary or site the student has open stays on top of it.
+    void RestoreUiFront()
+    {
+        ui.BringToFront();
+        if (sitePanel != null && sitePanel.Visible) sitePanel.BringToFront();
     }
 
     async Task RunJob(Job job)
@@ -265,7 +275,7 @@ partial class HitStudent
                 return;
             }
         }
-        ui.BringToFront();
+        if (shown) RestoreUiFront();
 
         var info = json.Deserialize<Dictionary<string, object>>(playInfoTcs.Task.Result);
         var result = Dict(info, "result");
@@ -385,6 +395,13 @@ partial class HitStudent
         File.WriteAllText(file, sb.ToString(), new UTF8Encoding(false));
     }
 
+    Process downloadProcess;   // stopped when the app closes
+    void OnUi(Action work)
+    {
+        if (shuttingDown || IsDisposed || !IsHandleCreated) return;
+        try { BeginInvoke((MethodInvoker)delegate { work(); }); } catch { }
+    }
+
     Task<bool> RunYtDlp(Job job, string exe, string args)
     {
         var tcs = new TaskCompletionSource<bool>();
@@ -396,21 +413,24 @@ partial class HitStudent
         };
         psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
         psi.EnvironmentVariables["PYTHONUTF8"] = "1";
-        var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        p.OutputDataReceived += (s, e) => { if (e.Data != null) BeginInvoke((MethodInvoker)delegate { HandleLine(job, e.Data); }); };
-        p.ErrorDataReceived += (s, e) => { if (e.Data != null) BeginInvoke((MethodInvoker)delegate { Log(job, e.Data); }); };
+        var p = new Process { StartInfo = psi };
+        p.OutputDataReceived += (s, e) => { if (e.Data != null) OnUi(() => HandleLine(job, e.Data)); };
+        p.ErrorDataReceived += (s, e) => { if (e.Data != null) OnUi(() => Log(job, e.Data)); };
         p.Exited += delegate
         {
             p.WaitForExit();
             int code = p.ExitCode;
             p.Dispose();
-            BeginInvoke((MethodInvoker)delegate { tcs.TrySetResult(code == 0); });
+            downloadProcess = null;
+            OnUi(() => tcs.TrySetResult(code == 0));
         };
         try
         {
             p.Start();
+            downloadProcess = p;
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
+            p.EnableRaisingEvents = true;
         }
         catch (Exception ex)
         {

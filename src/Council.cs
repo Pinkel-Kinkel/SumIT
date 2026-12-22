@@ -97,12 +97,13 @@ partial class HitStudent
                 foreach (string form in forms)
                 {
                     int at = html.IndexOf(form, StringComparison.Ordinal);
-                    if (at >= 0 && html.IndexOf(form, at + form.Length, StringComparison.Ordinal) < 0) { html = html.Substring(0, at) + (form == oldText ? newText : WebUtility.HtmlEncode(newText)) + html.Substring(at + form.Length); done = true; break; }
+                    // Only visible text: a match inside a tag (alt="...") or a script would break the page.
+                    if (at >= 0 && html.LastIndexOf('<', at) <= html.LastIndexOf('>', at) && html.LastIndexOf("<script", at, StringComparison.OrdinalIgnoreCase) <= html.LastIndexOf("</script", at, StringComparison.OrdinalIgnoreCase) && html.IndexOf(form, at + form.Length, StringComparison.Ordinal) < 0) { html = html.Substring(0, at) + (form == oldText ? newText.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") : WebUtility.HtmlEncode(newText)) + html.Substring(at + form.Length); done = true; break; }
                 }
             if (done) fixedCount++; else left.Add(i);
         }
         File.WriteAllText(page, html, new UTF8Encoding(false));
-        return clean ? BrainName(r.Provider) + " בדק ולא מצא טעויות ✓" : BrainName(r.Provider) + " תיקן " + fixedCount;
+        return clean ? BrainName(r.Provider) + " בדק ולא מצא טעויות ✓" : BrainName(r.Provider) + " תיקן " + fixedCount + (left.Count > 0 ? " · " + left.Count + " הערות לא נכנסו לדף, כדאי לבדוק: " + Trunc(string.Join("; ", left.Select(x => Str(x, "where") + " - " + Str(x, "problem"))), 300) : "");
     }
     // The button on a lecture: the check again, and the PDF made again with the notes in it.
     async void SecondOpinionAndPdf(string course, int num)
@@ -111,6 +112,8 @@ partial class HitStudent
         string jobKey = course + "|" + num;
         if (!summaryQueued.Add(jobKey)) return;
         await summaryGate.WaitAsync();
+        bool wasStopped; aiStopped.TryRemove("sum|" + jobKey, out wasStopped);
+        summaryRunning.Add(jobKey);   // the page is being changed: it must not be opened meanwhile
         try {
         if (HelperOrder().Count == 0) { SectionStatus(course, num, "כדי לבדוק עם AI נוסף צריך לחבר ChatGPT או Gemini בהגדרות", false, true); return; }
         SectionStatus(course, num, "AI נוסף בודק את הפתרונות...", true, false);
@@ -124,8 +127,11 @@ partial class HitStudent
         SendSectionLocal(course, num);
         }
         catch (Exception ex) { if (!shuttingDown) SectionStatus(course, num, ex.Message, false, true); }
-        finally { summaryQueued.Remove(jobKey); summaryGate.Release(); }
+        finally { summaryQueued.Remove(jobKey); summaryRunning.Remove(jobKey); summaryGate.Release(); SendCourseLocal(course); }
     }
+
+    // The last question and full answer of each chat (the saved history is shortened, which a checker reads as an unfinished answer).
+    readonly Dictionary<string, Tuple<string, string>> lastChatAnswer = new Dictionary<string, Tuple<string, string>>();
 
     // The button under a chat answer: the other AI checks it.
     async void ChatCheck(string course, string scope)
@@ -137,6 +143,8 @@ partial class HitStudent
         var histories = Dict(meta, "lectureChatHistories");
         var history = histories != null && histories.ContainsKey(scope) && histories[scope] is ArrayList ? ((ArrayList)histories[scope]).Cast<object>().Select(o => o.ToString()).ToList() : new List<string>();
         string answer = history.LastOrDefault(h => h.StartsWith("עוזר: ")), question = history.LastOrDefault(h => h.StartsWith("סטודנט: "));
+        Tuple<string, string> full;
+        if (lastChatAnswer.TryGetValue(course + "|" + scope, out full)) { question = "סטודנט: " + full.Item1; answer = "עוזר: " + full.Item2; }
         if (order.Count == 0 || answer == null) { say("error", order.Count == 0 ? "כדי לבדוק עם AI נוסף צריך לחבר ChatGPT או Gemini בהגדרות" : "אין עדיין תשובה לבדוק"); done(); return; }
         string last; lastChatBrain.TryGetValue(course + "|" + scope, out last);
         string reviewer = order.FirstOrDefault(p => p != last) ?? order[0];

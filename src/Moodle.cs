@@ -108,6 +108,7 @@ partial class HitStudent
     // ---------- Connection ----------
 
     string lastMoodleState = "checking";
+    DateTime moodleMovedAt = DateTime.MinValue;   // when the Moodle browser last finished loading a page
     void SendMoodle(string state, string message)
     {
         if (state == "ready" || state == "login") lastMoodleState = state;
@@ -138,7 +139,10 @@ partial class HitStudent
             throw new Exception("צריך להתחבר ל-Moodle");
         SendMoodle("connecting", "");
         moodleCancelled = false;
-        moodle.CoreWebView2.Navigate(MoodleBase + "/my/");
+        // The code page may already be open with a code on its way: show that page instead of starting a new sign-in.
+        bool keep = interactive && lastMoodleState == "login" && here.Length > 0 && (DateTime.UtcNow - moodleMovedAt).TotalMinutes < 5
+            && (!here.StartsWith(MoodleBase, StringComparison.OrdinalIgnoreCase) || here.IndexOf("/login", StringComparison.OrdinalIgnoreCase) >= 0);
+        if (!keep) moodle.CoreWebView2.Navigate(MoodleBase + "/my/");
         var clock = Stopwatch.StartNew();
         bool shown = false;
         while (true)
@@ -582,7 +586,7 @@ return out;";
         try
         {
             // A course the student added himself has no Moodle: its lessons are the ones he made here.
-            if (Bool(LoadMeta(name), "manual"))
+            if (id <= 0 && Bool(LoadMeta(name), "manual"))   // a real Moodle course that began as a friend's ZIP still opens from Moodle
             {
                 var mm = LoadMeta(name);
                 Send(new
@@ -996,7 +1000,7 @@ return out;";
                         else if (mod == "url")
                         {
                             string real = await WithMoodle(() => ResolveMoodleUrl(url));
-                            if (IsZoomUrl(real)) { /* Manual recordings only. */ }
+                            if (IsZoomUrl(real) || IsSignInUrl(real)) { /* Manual recordings only; a sign-in page (the session ended) is not the lecturer's link. */ }
                             else if (real.StartsWith("https://") || real.StartsWith("http://"))
                                 File.WriteAllText(Path.Combine(LectureDir(course, num), SafeName(name) + ".url"), "[InternetShortcut]\r\nURL=" + real.Replace("\r", "").Replace("\n", "") + "\r\n");
                         }
@@ -1049,6 +1053,22 @@ return out;";
         return http;
     }
 
+    // Two different Moodle files with the same name (every year's "פתרון.pdf") get two names; a newer version of the
+    // same file still replaces the old one.
+    readonly Dictionary<string, string> downloadedFrom = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    string DownloadTarget(string dir, string name, string url, long? length)
+    {
+        string path = Path.Combine(dir, name), from;
+        for (int n = 2; n < 50; n++)
+        {
+            bool taken = downloadedFrom.TryGetValue(path, out from) && from != url && File.Exists(path) && !(length.HasValue && new FileInfo(path).Length == length.Value);
+            if (!taken) break;
+            path = Path.Combine(dir, Path.GetFileNameWithoutExtension(name) + " (" + n + ")" + Path.GetExtension(name));
+        }
+        downloadedFrom[path] = url;
+        return path;
+    }
+
     async Task<string> DownloadFile(HttpClient http, string url, string dir, bool keepImages, long maxBytes = 0)
     {
         using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
@@ -1061,12 +1081,13 @@ return out;";
             string fromUrl = Uri.UnescapeDataString(resp.RequestMessage.RequestUri.AbsolutePath.Split('/').Last());
             string name = fromUrl;
             var cd = resp.Content.Headers.ContentDisposition;
-            if (!fromUrl.Contains(".") && cd != null) name = (cd.FileNameStar ?? cd.FileName ?? fromUrl).Trim('"');
+            // Moodle can send the file straight from view.php; the real name is then only in the header.
+            if ((!fromUrl.Contains(".") || fromUrl.EndsWith(".php", StringComparison.OrdinalIgnoreCase)) && cd != null) name = (cd.FileNameStar ?? cd.FileName ?? fromUrl).Trim('"');
             name = SafeName(name);
             if (!keepImages && Regex.IsMatch(Path.GetExtension(name), @"^\.(png|jpe?g|gif|svg|css|js)$", RegexOptions.IgnoreCase)) return null;
 
-            string path = Path.Combine(dir, name);
             long? length = resp.Content.Headers.ContentLength;
+            string path = DownloadTarget(dir, name, url, length);
             if (maxBytes > 0 && length > maxBytes) return null;
             if (File.Exists(path) && length.HasValue && new FileInfo(path).Length == length.Value) return path;
             Directory.CreateDirectory(dir);
@@ -1090,13 +1111,24 @@ return out;";
     {
         string html = await http.GetStringAsync(pageUrl);
         var found = new List<string>();
-        foreach (Match mt in Regex.Matches(html, "href=\"(https://md\\.hit\\.ac\\.il/[^\"]*pluginfile\\.php/[^\"]+)\""))
+        foreach (Match mt in Regex.Matches(html, @"href\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase))
         {
-            string u = WebUtility.HtmlDecode(mt.Groups[1].Value);
+            Uri target;   // any Moodle, not only HIT's
+            if (!Uri.TryCreate(new Uri(pageUrl), WebUtility.HtmlDecode(mt.Groups[1].Value), out target)) continue;
+            string u = target.AbsoluteUri;
+            if (!IsMoodleUrl(u) || target.AbsolutePath.IndexOf("/pluginfile.php/", StringComparison.OrdinalIgnoreCase) < 0) continue;
             if (u.Contains("/user/icon/") || u.Contains("/course/overviewfiles/")) continue;
             if (!found.Contains(u)) found.Add(u);
         }
         return found;
+    }
+
+    static bool IsSignInUrl(string url)
+    {
+        Uri u;
+        if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out u)) return false;
+        return u.Host.Equals("is.hit.ac.il", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("login.microsoftonline.com", StringComparison.OrdinalIgnoreCase)
+            || u.AbsolutePath.StartsWith("/nidp/", StringComparison.OrdinalIgnoreCase);
     }
 
     async Task<string> ResolveMoodleUrl(string viewUrl)

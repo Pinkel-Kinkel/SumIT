@@ -15,13 +15,13 @@ partial class HitStudent
     // Words a reader sees in the part, without math markup, scripts, styles and pictures.
     internal static int CoreWords(string html)
     {
-        var m = Regex.Match(html ?? "", "<h2[^>]*id=\"core\"", RegexOptions.IgnoreCase);
+        var m = Regex.Match(html ?? "", "<h2\\b[^>]*\\bid=[\"']core[\"'][^>]*>|<section\\b[^>]*\\bid=[\"']core[\"'][^>]*>\\s*(?:<h2\\b[^>]*>)?", RegexOptions.IgnoreCase);
         if (!m.Success) return 0;
         string rest = html.Substring(m.Index);
-        var next = Regex.Match(rest.Substring(m.Length), "<h2[^>]*id=\"", RegexOptions.IgnoreCase);
+        var next = Regex.Match(rest.Substring(m.Length), "<h2\\b[^>]*\\bid=|<section\\b[^>]*\\bid=[^>]*>\\s*<h2\\b", RegexOptions.IgnoreCase);
         string part = next.Success ? rest.Substring(0, m.Length + next.Index) : rest;
         part = Regex.Replace(part, "(?is)<(script|style|svg|annotation|math)[^>]*>.*?</\\1>", " ");
-        part = Regex.Replace(part, "\\$\\$.*?\\$\\$|\\$[^$]*\\$", " ", RegexOptions.Singleline);
+        part = Regex.Replace(part, "\\$\\$.*?\\$\\$|\\\\\\[.*?\\\\\\]|\\\\\\(.*?\\\\\\)|\\$[^$\\n]*\\$", " ", RegexOptions.Singleline);
         part = Regex.Replace(part, "<[^>]+>", " ");
         part = System.Net.WebUtility.HtmlDecode(part);
         return part.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Count(w => w.Any(char.IsLetter));
@@ -39,7 +39,7 @@ partial class HitStudent
         try
         {
             status("מקצר את חלק ההסבר…");
-            var trim = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + TeachingStandardPolicy
+            var trim = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + SummaryScopeInstructions(course, num) + TeachingStandardPolicy + "אם הסטודנט ביקש במפורש פירוט מסוים, השאר אותו. "
                 + "קצר את דף הסיכום הקיים: \"" + page + "\". חלק ההסבר (מ-<h2 id=\"core\"> ועד ה-h2 הבא) ארוך מדי: בערך " + words + " מילים של טקסט (בלי לספור נוסחאות), והיעד הוא בערך " + CoreWordTarget + ". "
                 + "הסטודנט לומד מהפתרונות של שיעורי הבית, ולכן בחלק הזה נשארים רק: המפה, האינטואיציה, הכללים והנוסחאות עם הסבר הסימנים, ודוגמה מייצגת אחת לכל נושא. "
                 + "הורד: דוגמאות נוספות (שאלות שיעורי הבית הן הדוגמאות), הסבר שחוזר על עצמו, פסקאות רקע, ומה שכבר מוסבר בתוך המתכונים או הפתרונות - במקומו קישור. "
@@ -54,7 +54,7 @@ partial class HitStudent
             string html = File.ReadAllText(page);
             int after = CoreWords(html);
             // The shortening must not break what the other checks already passed.
-            if (MissingQuestionStatements(html).Count > 0 || after == 0 || after >= words)
+            if (MissingStatementsIn(html, course, num).Count > 0 || after == 0 || after >= words)
             {
                 File.Copy(before, page, true);
                 Diagnostic("coreTrim", trim.Provider, "rejected", after);

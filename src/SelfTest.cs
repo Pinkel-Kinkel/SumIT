@@ -74,6 +74,19 @@ partial class HitStudent
             var listeners = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).ToList();
             report["listeningPortsOnMachine"] = listeners.Count;
 
+            // CS24 is public, so its course search is checked without Moodle (the site moved its folders once and nothing was found).
+            try
+            {
+                var hits = new List<string>();
+                foreach (string name in new[] { "פיסיקה 1 למהנדסים", "חשבון אינפיניטסימלי 2- בזום", "משוואות דיפרנציאליות רגילות למהנדסים" })
+                {
+                    var hit = await Cs24FindCourse(name);
+                    hits.Add(name + " -> " + (hit == null ? "none" : hit.Name + " (" + (await Cs24List(hit.Href)).Count + ")"));
+                }
+                check("CS24 finds courses", hits.Any(x => !x.EndsWith("none")), string.Join(" | ", hits));
+            }
+            catch (Exception ex) { check("CS24 finds courses", false, ex.Message); }
+
             // Moodle
             try
             {

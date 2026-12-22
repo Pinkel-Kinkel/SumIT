@@ -256,6 +256,7 @@ partial class HitStudent
         var r = await HelperAsk(system, messages);
         if (r == null || r.Error) return false;   // the helper could not answer: Claude takes it
         lastChatBrain[course + "|" + scope] = r.Provider;
+        lastChatAnswer[course + "|" + scope] = Tuple.Create(text, r.Text);
         say("assistant", r.Text);
         Send(new { type = "chatVia", course = course, scope = scope, who = BrainName(r.Provider) });
         history.Add("סטודנט: " + Trunc(text, 800));

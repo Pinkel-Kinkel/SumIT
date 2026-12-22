@@ -5,7 +5,7 @@
 // typed text and keys go to the field that has focus.
 (function () {
   if (!document.documentElement.classList.contains('remote')) return;
-  let ov = null, timer = null, last = null, waiting = false, mode = 'form', infoTimer = null, sent = false;
+  let ov = null, timer = null, last = null, waiting = false, mode = 'form', infoTimer = null, sent = false, looks = 0;
 
   function sendMsg(m) { window.chrome.webview.postMessage(m); }
   function requestFrame() { if (!ov || mode !== 'page' || waiting) return; waiting = true; sendMsg({ type: 'moodleLoginFrame' }); setTimeout(() => { waiting = false; }, 4000); }
@@ -58,13 +58,14 @@
       '</div>';
     document.body.appendChild(ov);
 
-    $o('.rl-x').onclick = close;
+    // Closed before signing in: the PC stops waiting too, so its window and Moodle are free again.
+    $o('.rl-x').onclick = () => { if (S.moodle !== 'ready') sendMsg({ type: 'moodleLoginCancel' }); close(); };
     const user = $o('#rlUser'), pass = $o('#rlPass');
     $o('#rlEye').onclick = () => { const show = pass.type === 'password'; pass.type = show ? 'text' : 'password'; $o('#rlEye').textContent = show ? 'הסתר' : 'הצג'; pass.focus(); };
     $o('.rl-form').onsubmit = (e) => {
       e.preventDefault();
       if (!user.value.trim() || !pass.value) { status('צריך למלא שם משתמש וסיסמה', 'err'); return; }
-      sent = true;
+      sent = true; looks = 0;
       $o('#rlGo').disabled = true;
       status('מתחבר…', 'busy');
       sendMsg({ type: 'moodleLoginSubmit', user: user.value.trim(), pass: pass.value });
@@ -89,6 +90,7 @@
     ov.querySelectorAll('[data-key]').forEach((b) => b.onclick = () => { sendMsg({ type: 'moodleLoginKey', key: b.dataset.key }); setTimeout(requestFrame, 350); });
     ov.querySelectorAll('[data-scroll]').forEach((b) => b.onclick = () => { if (!last) return; sendMsg({ type: 'moodleLoginScroll', x: last.w / 2, y: last.h / 2, dy: Number(b.dataset.scroll) }); setTimeout(requestFrame, 300); });
 
+    looks = 0;
     setMode('form');
   }
 
@@ -107,7 +109,15 @@
       $o('#rlGo').disabled = false;
       if (m.error) status(m.error, 'err');
       else if (sent && m.form) status('עדיין בדף הכניסה. בדוק את הפרטים ונסה שוב.', 'err');
-      else if (!m.form && sent) status('מתחבר…', 'busy');
+      else if (!m.form && sent) {
+        // No password box any more and still not connected: HIT is asking for something else, usually the SMS code.
+        if (!m.submitted && ++looks >= 2) { sent = false; setMode('page'); if (window.toast) toast('אם קיבלת קוד ב-SMS, הקש אותו בדף שמוצג כאן'); return; }
+        status('מתחבר…', 'busy');
+      }
+      else if (!m.form && looks < 6) {   // the PC is still on its way to the sign-in page
+        looks++; status('פותח את דף הכניסה במחשב…', 'busy');
+        clearTimeout(infoTimer); infoTimer = setTimeout(() => { if (ov) sendMsg({ type: 'moodleLoginInfo' }); }, 1500);
+      }
       else if (!m.form) status('במחשב לא פתוח טופס כניסה רגיל. אפשר להשתמש בדף הכניסה עצמו (למטה).', '');
       else status('');
       if (!m.form && sent) { clearTimeout(infoTimer); infoTimer = setTimeout(() => { if (ov) sendMsg({ type: 'moodleLoginInfo' }); }, 4000); }

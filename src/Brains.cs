@@ -57,6 +57,13 @@ partial class HitStudent
     }
 
     // Runs a tool with the prompt on its standard input (so a long text is no problem) and returns exit code, output, errors.
+    static async Task ReadInto(StreamReader from, StringBuilder to)
+    {
+        var buffer = new char[4096]; int n;
+        try { while ((n = await from.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0) lock (to) to.Append(buffer, 0, n); } catch { }
+    }
+    static string TextOf(StringBuilder sb) { lock (sb) return sb.ToString(); }
+
     async Task<Tuple<int, string, string>> RunCli(string exe, string args, string stdin, string cwd, int timeoutMs, bool loginVerification = false, string aiKey = null)
     {
         var psi = new ProcessStartInfo(exe, args)
@@ -70,8 +77,10 @@ partial class HitStudent
             if (aiKey != null) aiRuns[aiKey] = p; else helperRuns.Add(p);
             try {
             if (loginVerification) agyLoginProcess = p;
-            var outTask = p.StandardOutput.ReadToEndAsync();
-            var errTask = p.StandardError.ReadToEndAsync();
+            // Kept as it arrives: when a child process holds the pipe open, what was already printed is not lost.
+            var outText = new StringBuilder(); var errText = new StringBuilder();
+            var outTask = ReadInto(p.StandardOutput, outText);
+            var errTask = ReadInto(p.StandardError, errText);
             try
             {
                 if (stdin != null) { var bytes = new UTF8Encoding(false).GetBytes(stdin); await p.StandardInput.BaseStream.WriteAsync(bytes, 0, bytes.Length); }
@@ -87,7 +96,7 @@ partial class HitStudent
             if (!done) { KillTree(p); return Tuple.Create(-2, "", "הזמן הקצוב נגמר"); }
             // The tool's own child processes may keep the pipes open for a moment.
             await Task.WhenAny(Task.WhenAll(outTask, errTask), Task.Delay(4000));
-            return Tuple.Create(p.ExitCode, outTask.IsCompleted ? outTask.Result : "", errTask.IsCompleted ? errTask.Result : "");
+            return Tuple.Create(p.ExitCode, TextOf(outText), TextOf(errText));
             } finally { if (aiKey != null) { Process removed; aiRuns.TryRemove(aiKey, out removed); } else helperRuns.Remove(p); }
         }
     }
@@ -339,6 +348,18 @@ partial class HitStudent
         try
         {
             bool fake = Environment.GetEnvironmentVariable("SUMIT_AGY") != null;
+            // An account that is already stored is tried first. When its sign-in expired it is removed: the wait below
+            // looks for a stored account, so the old one would close the sign-in window at once, every time.
+            if (!fake && await AgyCredentialPresent())
+            {
+                Send(new { type = "authCode", kind = "gemini", state = "wait", phase = "verify" });
+                var check = await RunCli(FindAgy(), "-p " + Q("Reply with exactly: READY") + " --mode plan --print-timeout 30s", null, dir, 45000, true);
+                if (agyLoginCancelled) return false;
+                if (check.Item1 == 0 && Regex.IsMatch(check.Item2, @"(?im)^\s*(?:\*\*)?READY(?:\*\*)?[.!]?\s*$")) { settings["agyOk"] = true; SaveSettings(); return true; }
+                if (Regex.IsMatch(check.Item2 + " " + check.Item3, "Authentication required|authentication failed|invalid_grant|unauthenticated|not signed in|sign in again", RegexOptions.IgnoreCase))
+                    await Exec("cmdkey", "/delete:gemini:antigravity", null, 15000);
+                else { Toast("Google לא אישר חיבור פעיל כרגע (אולי המכסה נגמרה). נסה שוב מאוחר יותר.", true); return false; }
+            }
             var psi = new ProcessStartInfo(FindAgy()) {
                 UseShellExecute = false, CreateNoWindow = fake,
                 WindowStyle = fake ? ProcessWindowStyle.Hidden : ProcessWindowStyle.Normal,

@@ -26,7 +26,16 @@ partial class HitStudent
         Toast("עוצר...", false);
         foreach (var kv in aiRuns.ToList()) if (StopKey(kv.Key) == StopKey(key)) KillTree(kv.Value);
         // The review by a second AI runs as a helper; it belongs to the stopped summary.
-        if (key.StartsWith("sum|")) foreach (var p in helperRuns.ToList()) KillTree(p);
+        if (!key.StartsWith("sum|")) return;
+        string job = key.Substring(4);
+        if (summaryRunning.Contains(job) || !summaryQueued.Contains(job)) { foreach (var p in helperRuns.ToList()) KillTree(p); return; }
+        // Still waiting in the queue: another summary's helpers are left alone, and it does not come back after a restart.
+        int bar = job.LastIndexOf('|'), num;
+        if (bar < 0 || !int.TryParse(job.Substring(bar + 1), out num)) return;
+        string course = job.Substring(0, bar);
+        try { if (File.Exists(PendingSummary(course, num))) File.Delete(PendingSummary(course, num)); } catch { }
+        Send(new { type = "aiRun", key = key, course = course, busy = false, result = "", error = false });
+        SectionStatus(course, num, "הסיכום נעצר. אפשר להתחיל שוב מתי שתרצה", false, false);
     }
     string setupState = "";   // what the background installer is doing right now
 
@@ -509,7 +518,7 @@ partial class HitStudent
                 if (provider == "openai" && !ChatGptAccountReady()) continue;
                 if (provider == "gemini" && !GeminiAccountReady()) continue;
                 if (result != null) Toast("המכסה נגמרה — ממשיך עם " + BrainName(provider), false);
-                string continuation = result == null ? prompt : prompt + "\nעבודה קודמת נעצרה בגלל מכסה. בדוק קודם את הקבצים שכבר נוצרו והשלם רק את החסר; אל תחזור על קריאת מקורות שכבר סוכמו.";
+                string continuation = result == null || key.StartsWith("chat|") ? prompt : prompt + "\nעבודה קודמת נעצרה בגלל מכסה. בדוק קודם את הקבצים שכבר נוצרו והשלם רק את החסר; אל תחזור על קריאת מקורות שכבר סוכמו.";
                 result = aiWorkOverride != null ? await aiWorkOverride(provider) : provider == "claude" ? await RunClaude(key, cwd, continuation, session, system, onEvent)
                     : provider == "openai" ? await RunChatGptTask(key, cwd, continuation, system)
                     : await RunGemini(key, cwd, continuation, system, onEvent);
@@ -673,7 +682,7 @@ partial class HitStudent
         psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
         psi.EnvironmentVariables["PYTHONUTF8"] = "1";
         if (env != null) foreach (var kv in env) psi.EnvironmentVariables[kv.Key] = kv.Value;
-        var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        var p = new Process { StartInfo = psi };
         p.OutputDataReceived += (s, e) =>
         {
             if (string.IsNullOrWhiteSpace(e.Data)) return;
@@ -720,9 +729,12 @@ partial class HitStudent
             aiRuns[key] = p;
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
+            var input = p.StandardInput;
             byte[] bytes = new UTF8Encoding(false).GetBytes(prompt);
-            p.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
-            p.StandardInput.Close();
+            // Off the UI thread. A tool that quits before reading it all (limit, expired session) breaks the pipe; its own
+            // message on stderr is the real reason, so the write error is not reported.
+            Task.Run(() => { try { input.BaseStream.Write(bytes, 0, bytes.Length); input.Close(); } catch { } });
+            p.EnableRaisingEvents = true;
         }
         catch (Exception ex) { tcs.TrySetResult(new AiResult { Error = true, Text = ex.Message }); }
         return tcs.Task;
@@ -813,7 +825,9 @@ partial class HitStudent
             status(phase);
             Send(new { type = "aiLog", key = key, text = phase });
         });
-        Send(new { type = "aiRun", key = key, course = course, busy = false, result = result.Text, error = result.Error });
+        // A summary goes on after this step (second check, PDF); its own end is reported by the queue, so "stop" stays until then.
+        if (!(key.StartsWith("sum|") && summaryRunning.Contains(key.Substring(4))))
+            Send(new { type = "aiRun", key = key, course = course, busy = false, result = result.Text, error = result.Error });
         SendCourseLocal(course);
         return result;
     }
@@ -1056,7 +1070,7 @@ partial class HitStudent
         var histories = Dict(meta, "lectureChatHistories") ?? new Dictionary<string, object>();
         var history = histories.ContainsKey(scope) && histories[scope] is ArrayList ? ((ArrayList)histories[scope]).Cast<object>().Select(o => o.ToString()).ToList() : new List<string>();
         string prompt = text;
-        if (Provider == "gemini" && history.Count > 0)
+        if (Provider != "claude" && history.Count > 0)
             prompt = "השיחה עד עכשיו:\n" + string.Join("\n", history) + "\n\nהשאלה החדשה:\n" + text;
 
         var reply = new StringBuilder();
@@ -1066,7 +1080,8 @@ partial class HitStudent
             if (ev.Text != null && ev.Text.Trim().Length > 0) { reply.Append(ev.Text).Append("\n\n"); say("assistant", ev.Text); }
             if (ev.Action != null && Phase(ev.Action) != lastPhase) { lastPhase = Phase(ev.Action); Send(new { type = "chatTool", course = course, scope = scope, text = lastPhase }); }
         });
-        if (Provider == "gemini" && !result.Error && result.Text.Trim().Length > 0 && reply.Length == 0)
+        // Only Claude streams its answer; ChatGPT and Gemini (also when they step in for Claude) give it at the end.
+        if (!result.Error && result.Text.Trim().Length > 0 && reply.Length == 0)
         {
             reply.Append(result.Text);
             say("assistant", result.Text);
@@ -1077,8 +1092,10 @@ partial class HitStudent
         if (result.Session != null && Provider == "claude") s2[scope] = result.Session;
         if (result.Error && session.Length > 0 && result.Text.IndexOf("session", StringComparison.OrdinalIgnoreCase) >= 0) s2.Remove(scope);
         m2["lectureChatSessions"] = s2;
-        if (Provider == "gemini")
+        if (!result.Error && reply.Length > 0)
         {
+            lastChatAnswer[course + "|" + scope] = Tuple.Create(text, reply.ToString());
+            lastChatBrain[course + "|" + scope] = result.Provider;
             history.Add("סטודנט: " + Trunc(text, 800));
             history.Add("עוזר: " + Trunc(reply.ToString(), 1500));
             var h2 = Dict(m2, "lectureChatHistories") ?? new Dictionary<string, object>();

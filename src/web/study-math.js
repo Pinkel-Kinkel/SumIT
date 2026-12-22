@@ -2,6 +2,17 @@
 (() => {
   // Coordinates and plain-text equations such as "P2 (110, 218)" or "Δx = 110 − 130 = −20" are left-to-right runs.
   // Inside a Hebrew paragraph the browser reorders them, so each run gets its own isolated direction.
+  // A paragraph takes its direction from its first letter, so a Hebrew one that opens with an English term ("BFS הוא...")
+  // would turn left-to-right. Blocks that are mostly Hebrew stay right-to-left.
+  function keepHebrewBlocksRtl() {
+    document.querySelectorAll('p,li,td,th').forEach(el => {
+      if (el.dir === 'ltr') return;
+      const copy = el.cloneNode(true); copy.querySelectorAll('.sumit-math,.katex,code,pre,script,style,svg').forEach(x => x.remove());
+      const t = copy.textContent, first = /[A-Za-z\u05d0-\u05ea]/.exec(t);
+      if (!first || !/[A-Za-z]/.test(first[0])) return;
+      if ((t.match(/[\u05d0-\u05ea]/g) || []).length >= (t.match(/[A-Za-z]/g) || []).length) el.style.unicodeBidi = 'isolate';
+    });
+  }
   function isolateLtrRuns() {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -94,6 +105,7 @@
       if(found){frag.append(document.createTextNode(value.slice(last)));node.replaceWith(frag);}
     }
     isolateLtrRuns();
+    keepHebrewBlocksRtl();
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
   }

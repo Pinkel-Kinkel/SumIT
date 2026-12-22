@@ -42,11 +42,21 @@ partial class HitStudent
             .Select(g => g.OrderByDescending(x => x.index == null ? "" : Str(x.index, "updated")).First().f).ToList();
     }
 
+    bool SomeoneElses(string folder)
+    {
+        if (SettingList("friendFolders").Contains(folder, StringComparer.OrdinalIgnoreCase)) return true;
+        return File.Exists(Path.Combine(folder, SyncIndexName)) && !PublishedByMe(ReadSyncIndex(folder));
+    }
+
+    // What was taken or turned down is kept per friend: two friends can share the same lecture.
+    static string SyncKey(Dictionary<string, object> index, string lecture) { return (Str(index, "publisherId").Length > 0 ? Str(index, "publisherId") : Str(index, "publisher")) + "|" + lecture; }
+    static bool SyncSeen(Dictionary<string, object> marks, Dictionary<string, object> index, string lecture, string stamp) { return stamp == Str(marks, SyncKey(index, lecture)) || stamp == Str(marks, lecture); }
+
     // The student's own folder, made in his OneDrive the first time a course is shared.
     string EnsureShareFolder()
     {
         string f = MyShareFolder;
-        if (f.Length > 0 && Directory.Exists(f)) return f;
+        if (f.Length > 0 && Directory.Exists(f) && !SomeoneElses(f)) return f;
         string old = SyncFolder;
         if (old.Length > 0 && Directory.Exists(old) && PublishedByMe(ReadSyncIndex(old))) f = old;
         else
@@ -54,7 +64,9 @@ partial class HitStudent
             string od = InstOneDrive();
             if (od.Length == 0 || !Directory.Exists(od)) { try { od = Directory.GetDirectories(Home, "OneDrive*").FirstOrDefault() ?? ""; } catch { od = ""; } }
             if (od.Length == 0) return null;
-            f = Path.Combine(od, "SumIT - הסיכומים שלי");
+            // A friend's folder added as a OneDrive shortcut has this same name. Publishing into it would delete the friend's summaries.
+            string plain = Path.Combine(od, "SumIT - הסיכומים שלי"); f = plain;
+            for (int n = 2; Directory.Exists(f) && SomeoneElses(f); n++) f = plain + " (" + n + ")";
         }
         Directory.CreateDirectory(f);
         settings["shareFolder"] = f; SaveSettings();
@@ -102,8 +114,8 @@ partial class HitStudent
         index["updated"] = DateTime.UtcNow.ToString("o");
         string tmp = Path.Combine(folder, SyncIndexName + ".tmp"), file = Path.Combine(folder, SyncIndexName);
         File.WriteAllText(tmp, json.Serialize(index), Encoding.UTF8);
-        if (File.Exists(file)) File.Delete(file);
-        File.Move(tmp, file);
+        // Copied over, not deleted and moved: OneDrive may hold the file, and a missing index looks to friends like nothing is shared.
+        File.Copy(tmp, file, true); File.Delete(tmp);
     }
 
     static string LectureStamp(string page, string pdf)
@@ -133,7 +145,7 @@ partial class HitStudent
     }
 
     // Writes the course's finished summaries into "folder" (only the ones that changed) and records them in the index. Returns how many were written.
-    int PublishCourseTo(string folder, string course, Dictionary<string, object> index)
+    int PublishCourseTo(string folder, string course, Dictionary<string, object> index, List<string> failed = null)
     {
         var courses = Dict(index, "courses") ?? new Dictionary<string, object>(); index["courses"] = courses;
         course = course.Trim();
@@ -154,14 +166,22 @@ partial class HitStudent
             if (current != null && Str(current, "stamp") == stamp && File.Exists(final)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(final));
             string tmp = final + ".tmp";
-            if (File.Exists(tmp)) File.Delete(tmp);
-            BuildSummaryShare(root, page, File.Exists(pdf) ? pdf : "", tmp);
-            if (File.Exists(final)) File.Delete(final);
-            File.Move(tmp, final);
+            try
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+                BuildSummaryShare(root, page, File.Exists(pdf) ? pdf : "", tmp);
+                File.Copy(tmp, final, true); File.Delete(tmp);
+            }
+            catch (Exception ex)
+            {
+                // One summary with a missing file must not stop the others from being shared.
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                if (failed == null) throw;
+                Diagnostic("syncPublish", "", ex.GetType().Name);
+                failed.Add(course + " · הרצאה " + num + ": " + ex.Message);
+                continue;
+            }
             lects[num.ToString()] = new Dictionary<string, object> { { "title", LectureTitleOf(course, num) }, { "file", rel }, { "stamp", stamp } };
-            // The one who publishes does not need his own summary offered back to him.
-            var meta = LoadMeta(course); var done = Dict(meta, "syncImported") ?? new Dictionary<string, object>();
-            done[num.ToString()] = stamp; meta["syncImported"] = done; SaveMeta(course, meta);
             written++;
         }
         return written;
@@ -182,11 +202,12 @@ partial class HitStudent
         syncBusy = true;
         try
         {
+            var failed = new List<string>();
             int written = await Task.Run(() =>
             {
                 var index = ReadSyncIndex(folder);
                 int total = 0;
-                foreach (string name in course != null ? new[] { course } : SharedCourses().Where(n => Directory.Exists(CourseDir(n))).ToArray()) total += PublishCourseTo(folder, name, index);
+                foreach (string name in course != null ? new[] { course } : SharedCourses().Where(n => Directory.Exists(CourseDir(n))).ToArray()) total += PublishCourseTo(folder, name, index, failed);
                 // Courses that are no longer shared (or came from older versions) leave the folder.
                 var listed = Dict(index, "courses");
                 if (course == null && listed != null)
@@ -199,9 +220,10 @@ partial class HitStudent
                 WriteSyncIndex(folder, index);
                 return total;
             });
-            if (!quiet) Toast(written > 0 ? "שותפו " + written + " סיכומים. OneDrive מעלה אותם, ומי שיש לו גישה לתיקייה יראה אותם בקורס." : "הכל כבר מעודכן בתיקייה המשותפת", false);
+            if (!quiet && failed.Count > 0) Toast(failed.Count + " סיכומים לא שותפו. " + failed[0], true);
+            else if (!quiet) Toast(written > 0 ? "שותפו " + written + " סיכומים. OneDrive מעלה אותם, ומי שיש לו גישה לתיקייה יראה אותם בקורס." : "הכל כבר מעודכן בתיקייה המשותפת", false);
         }
-        catch (Exception ex) { Toast("הפרסום נכשל: " + ex.Message, true); }
+        catch (Exception ex) { if (!quiet) Toast("הפרסום נכשל: " + ex.Message, true); }
         finally
         {
             syncBusy = false; SendSyncState();
@@ -230,7 +252,7 @@ partial class HitStudent
             foreach (var l in lects)
             {
                 var info = l.Value as Dictionary<string, object>; string stamp = Str(info, "stamp"); int num;
-                if (info == null || !int.TryParse(l.Key, out num) || stamp == Str(done, l.Key) || stamp == Str(declined, l.Key)) continue;
+                if (info == null || !int.TryParse(l.Key, out num) || SyncSeen(done, index, l.Key, stamp) || SyncSeen(declined, index, l.Key, stamp)) continue;
                 list.Add(new Dictionary<string, object> { { "num", num }, { "title", Str(info, "title") } });
             }
             if (list.Count > 0) offers.Add(new Dictionary<string, object> { { "course", name }, { "count", list.Count }, { "folder", folder }, { "publisher", publisher }, { "lectures", list.OrderBy(o => Int((Dictionary<string, object>)o, "num")).ToList() } });
@@ -361,7 +383,7 @@ partial class HitStudent
                 foreach (var l in lects.OrderBy(x => Int(new Dictionary<string, object> { { "n", x.Key } }, "n")))
                 {
                     var info = l.Value as Dictionary<string, object>; int num = Int(new Dictionary<string, object> { { "n", l.Key } }, "n");
-                    if (info == null || num < 1 || num > 200 || Str(info, "stamp") == Str(seen, l.Key) || (onlyNums != null && !onlyNums.Contains(num))) continue;
+                    if (info == null || num < 1 || num > 200 || SyncSeen(seen, index, l.Key, Str(info, "stamp")) || (onlyNums != null && !onlyNums.Contains(num))) continue;
                     string zip = Path.GetFullPath(Path.Combine(folder, Str(info, "file").Replace('/', Path.DirectorySeparatorChar)));
                     if (!IsInside(zip, folder) || !File.Exists(zip)) continue;   // not uploaded yet by OneDrive, or a bad path
                     string dest = Path.Combine(CourseDir(name), SumitDir, "shared", Guid.NewGuid().ToString("N"));
@@ -377,12 +399,21 @@ partial class HitStudent
                         foreach (object o in (IEnumerable)map[num.ToString()])
                         {
                             var d = json.Deserialize<Dictionary<string, object>>(json.Serialize(o));
-                            if (Bool(d, "sync")) { try { string old = Str(d, "path"); string oldRoot = Path.GetDirectoryName(old); if (oldRoot != null && IsInside(oldRoot, Path.Combine(CourseDir(name), SumitDir, "shared"))) Directory.Delete(oldRoot, true); } catch { } }
-                            else list.Add(d);
+                            // Only this friend's older copy is replaced; another friend's summary of the same lecture stays.
+                            bool same = Str(d, "from").Length > 0 ? Str(d, "from") == SyncKey(index, "") : Str(d, "title") == (publisher.Length > 0 ? "סיכום של " + publisher : "סיכום מחבר");
+                            if (!Bool(d, "sync") || !same) { list.Add(d); continue; }
+                            try
+                            {
+                                string shared = Path.GetFullPath(Path.Combine(CourseDir(name), SumitDir, "shared")).TrimEnd('\\') + "\\", old = Path.GetFullPath(Str(d, "path"));
+                                string package = old.StartsWith(shared, StringComparison.OrdinalIgnoreCase) ? old.Substring(shared.Length).Split('\\')[0] : "";
+                                Guid id;
+                                if (Guid.TryParseExact(package, "N", out id)) Directory.Delete(shared + package, true);
+                            }
+                            catch { }
                         }
-                    list.Add(new Dictionary<string, object> { { "title", publisher.Length > 0 ? "סיכום של " + publisher : "סיכום מחבר" }, { "path", page }, { "sync", true } });
+                    list.Add(new Dictionary<string, object> { { "title", publisher.Length > 0 ? "סיכום של " + publisher : "סיכום מחבר" }, { "path", page }, { "sync", true }, { "from", SyncKey(index, "") } });
                     map[num.ToString()] = list; meta["sharedSummaries"] = map;
-                    var done = Dict(meta, "syncImported") ?? new Dictionary<string, object>(); done[l.Key] = Str(info, "stamp"); meta["syncImported"] = done;
+                    var done = Dict(meta, "syncImported") ?? new Dictionary<string, object>(); done[SyncKey(index, l.Key)] = Str(info, "stamp"); meta["syncImported"] = done;
                     SaveMeta(name, meta);
                     got++;
                     SendSectionLocal(name, num);
@@ -415,17 +446,19 @@ partial class HitStudent
             string tmp = Path.Combine(Path.GetTempPath(), "sumit-course-" + Guid.NewGuid().ToString("N"));
             try
             {
+                var failed = new List<string>();
                 int n = await Task.Run(() =>
                 {
                     Directory.CreateDirectory(tmp);
                     var index = new Dictionary<string, object>();
-                    int w = PublishCourseTo(tmp, course, index);
+                    int w = PublishCourseTo(tmp, course, index, failed);
                     WriteSyncIndex(tmp, index);
                     if (File.Exists(dest)) File.Delete(dest);
                     ZipFile.CreateFromDirectory(tmp, dest, CompressionLevel.Fastest, false, Encoding.UTF8);
                     return w;
                 });
-                Toast(n > 0 ? "הקורס נשמר (" + n + " סיכומים). אפשר לשלוח את הקובץ ב-WhatsApp או OneDrive, והחבר מוסיף אותו ב'הוסף קורס'." : "אין עדיין סיכומים מוכנים בקורס הזה, ולכן אין מה לשלוח", n == 0);
+                if (failed.Count > 0) Toast(failed.Count + " סיכומים לא נכנסו לקובץ. " + failed[0], true);
+                else Toast(n > 0 ? "הקורס נשמר (" + n + " סיכומים). אפשר לשלוח את הקובץ ב-WhatsApp או OneDrive, והחבר מוסיף אותו ב'הוסף קורס'." : "אין עדיין סיכומים מוכנים בקורס הזה, ולכן אין מה לשלוח", n == 0);
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
         }
@@ -576,10 +609,11 @@ partial class HitStudent
                 {
                     string course = Str(m, "course"); string folder = Str(m, "folder");
                     if (!FriendFolders().Contains(folder, StringComparer.OrdinalIgnoreCase)) break;
-                    var entry = Dict(Dict(ReadSyncIndex(folder), "courses") ?? new Dictionary<string, object>(), course);
+                    var friendIndex = ReadSyncIndex(folder);
+                    var entry = Dict(Dict(friendIndex, "courses") ?? new Dictionary<string, object>(), course);
                     var lects = Dict(entry, "lectures"); if (lects == null) break;
                     var meta = LoadMeta(course); var declined = Dict(meta, "syncDeclined") ?? new Dictionary<string, object>();
-                    foreach (var l in lects) declined[l.Key] = Str(l.Value as Dictionary<string, object>, "stamp");
+                    foreach (var l in lects) declined[SyncKey(friendIndex, l.Key)] = Str(l.Value as Dictionary<string, object>, "stamp");
                     meta["syncDeclined"] = declined; SaveMeta(course, meta);
                     SendSyncState();
                 }

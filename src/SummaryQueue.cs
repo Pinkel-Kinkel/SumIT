@@ -34,10 +34,23 @@ partial class HitStudent
     async Task<AiResult> LecturePdfAsync(string course, int num, string title, bool open = false, bool force = false)
     {
         string key = course + "|" + num;
-        if (shuttingDown || num < 1 || num > 200 || !summaryQueued.Add(key)) return null;
+        if (shuttingDown || num < 1 || num > 200) return null;
+        if (!summaryQueued.Add(key))
+        {
+            // Stopped while waiting and now asked for again: it is still in the queue, so only the stop is taken back.
+            bool stopped;
+            if (!summaryRunning.Contains(key) && aiStopped.TryRemove("sum|" + key, out stopped))
+            {
+                try { SavePendingSummary(course, num, title, force); } catch { }
+                Send(new { type = "aiRun", key = "sum|" + key, course = course, busy = true });
+                SectionStatus(course, num, "בתור להכנת סיכום — העבודה נשמרה", true, false);
+            }
+            return null;
+        }
         bool ignored; aiStopped.TryRemove("sum|" + key, out ignored);
         try { SavePendingSummary(course, num, title, force); }
         catch (Exception ex) { summaryQueued.Remove(key); SectionStatus(course, num, ex.Message, false, true); return new AiResult { Error = true, Text = ex.Message }; }
+        Send(new { type = "aiRun", key = "sum|" + key, course = course, busy = true });   // shows the stop button while it waits
         SectionStatus(course, num, "בתור להכנת סיכום — העבודה נשמרה", true, false);
         await summaryGate.WaitAsync();
         string page = StudyPagePath(course, num), backup = page + ".previous", partial = page + ".interrupted";
@@ -104,6 +117,7 @@ partial class HitStudent
             summaryQueued.Remove(key); summaryRunning.Remove(key); summaryProgress.Remove(key);
             bool wasStopped; aiStopped.TryRemove("sum|" + key, out wasStopped);
             summaryGate.Release();
+            if (!shuttingDown) { Send(new { type = "aiRun", key = "sum|" + key, course = course, busy = false, result = "", error = !success }); SendCourseLocal(course); }
         }
     }
     async void RecoverSummaries()
@@ -111,6 +125,7 @@ partial class HitStudent
         if (summariesRecovered || shuttingDown || !Directory.Exists(StudyRoot)) return;
         if (!AiReadyOrSay(t => { })) return;
         summariesRecovered = true;
+        var waiting = new List<Task<AiResult>>();
         foreach (string courseDir in Directory.GetDirectories(StudyRoot))
         {
             string metadata = Path.Combine(courseDir, SumitDir);
@@ -129,14 +144,16 @@ partial class HitStudent
                     if (File.Exists(pdf + ".previous")) File.Copy(pdf + ".previous", pdf, true);
                     string digest = Path.Combine(CourseDir(course), DigestRel(num).Replace('/', '\\'));
                     if (File.Exists(digest + ".previous")) File.Copy(digest + ".previous", digest, true); else if (File.Exists(digest)) File.Delete(digest);
-                    if (File.Exists(page + ".previous")) File.Copy(page + ".previous", page, true);
+                    if (File.Exists(page + ".previous")) { if (File.Exists(page)) File.Copy(page, page + ".interrupted", true); File.Copy(page + ".previous", page, true); }
                     else if (File.Exists(page)) { File.Copy(page, page + ".interrupted", true); File.Delete(page); }
                     }
-                    await LecturePdfAsync(course, num, Str(job, "title"), false, Bool(job, "force"));
+                    // Not awaited: all of them join the queue now, so none looks idle (or is started twice) while the first is made.
+                    waiting.Add(LecturePdfAsync(course, num, Str(job, "title"), false, Bool(job, "force")));
                 }
                 catch (Exception ex) { if (!shuttingDown) Toast("לא ניתן לשחזר סיכום: " + Trunc(ex.Message, 100), true); }
                 if (shuttingDown) return;
             }
         }
+        await Task.WhenAll(waiting);
     }
 }

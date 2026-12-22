@@ -33,6 +33,15 @@ partial class HitStudent
         return Path.Combine(CourseDir(course), SumitDir, "flashcards", CardKey(summaryPath.ToLowerInvariant()) + ".json");
     }
 
+    // Models often write LaTeX in JSON with one backslash: \sin is not valid JSON, and \frac or \theta silently turn
+    // into control characters. Those get their second backslash; correct escapes stay as they are.
+    static readonly System.Text.RegularExpressions.Regex JsonEscape = new System.Text.RegularExpressions.Regex(
+        @"\\(?:(?<latex>(?:frac|forall|flat|beta|bar|binom|big|bigg|bmod|because|begin|bullet|boldsymbol|bot|nabla|neq|ne|neg|nu|ni|not|rho|right|rightarrow|rangle|rceil|rfloor|rm|theta|tan|tanh|tau|text|textbf|times|to|tfrac|tilde|top|triangle|therefore|underline|underbrace|uparrow|upsilon)(?![a-zA-Z]))|(?<ok>[""\\/bfnrt]|u[0-9a-fA-F]{4})|(?<other>))");
+    internal static string EscapeLatex(string jsonText)
+    {
+        return JsonEscape.Replace(jsonText, m => m.Groups["ok"].Success ? m.Value : "\\" + m.Value);
+    }
+
     // The first JSON array in a model answer, cleaned to { front, back, tag } cards.
     internal static List<Dictionary<string, object>> CardsFromAnswer(string answer, System.Web.Script.Serialization.JavaScriptSerializer js)
     {
@@ -41,7 +50,7 @@ partial class HitStudent
         int a = answer.IndexOf('['), b = answer.LastIndexOf(']');
         if (a < 0 || b <= a) return cards;
         ArrayList list;
-        try { list = js.Deserialize<ArrayList>(answer.Substring(a, b - a + 1)); } catch { return cards; }
+        try { list = js.Deserialize<ArrayList>(EscapeLatex(answer.Substring(a, b - a + 1))); } catch { return cards; }
         foreach (var o in list)
         {
             var c = o as Dictionary<string, object>;

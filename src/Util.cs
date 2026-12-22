@@ -107,7 +107,7 @@ partial class HitStudent
             };
             if (cwd != null) psi.WorkingDirectory = cwd;
             if (env != null) foreach (var kv in env) psi.EnvironmentVariables[kv.Key] = kv.Value;
-            var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            var p = new Process { StartInfo = psi };
             p.OutputDataReceived += (s, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
             p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
             p.Exited += delegate
@@ -120,10 +120,12 @@ partial class HitStudent
             p.Start();
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
+            // Only now: a tool that ends at once would otherwise be disposed before its output is read.
+            p.EnableRaisingEvents = true;
             Task.Delay(timeoutMs).ContinueWith(_ =>
             {
                 if (tcs.Task.IsCompleted) return;
-                try { p.Kill(); } catch { }
+                KillTree(p);
                 lock (output) tcs.TrySetResult(Tuple.Create(-2, output.ToString()));
             });
         }
