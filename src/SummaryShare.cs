@@ -24,6 +24,30 @@ partial class HitStudent
         return ext == ".html" || ext == ".htm" || ext == ".css";
     }
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    struct FindData
+    {
+        public uint Attributes; public uint C1, C2, A1, A2, W1, W2; public uint SizeHigh, SizeLow; public uint Reserved0, Reserved1;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 14)] public string AltName;
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr FindFirstFileW(string name, out FindData data);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool FindClose(IntPtr handle);
+
+    // A symbolic link or junction (which could pull files from outside the course into a share). OneDrive marks every
+    // synced file and folder as a reparse point too, but with its own cloud tag, and those are ordinary course files.
+    static bool IsLinkElsewhere(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0) return false;
+        FindData d;
+        IntPtr h = FindFirstFileW(path.TrimEnd('\\'), out d);
+        if (h == new IntPtr(-1)) return true;
+        FindClose(h);
+        return d.Reserved0 == 0xA000000Cu || d.Reserved0 == 0xA0000003u || d.Reserved0 == 0x8000001Bu;   // symlink, junction/mount point, app exec link
+    }
+
     static Uri ShareFileUri(string path) { return new Uri(new Uri(Path.GetFullPath(path)).AbsoluteUri); }
 
     static string ShareReferencePath(string source, string reference, string root)
@@ -38,7 +62,7 @@ partial class HitStudent
         if (!ShareExtensions.Contains(Path.GetExtension(path))) return null; // a link to something that is not shareable (e.g. an internet shortcut) stays a plain link; it must not stop the whole ZIP
         string current = path;
         while (IsInside(current, root)) {
-            if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            if ((File.Exists(current) || Directory.Exists(current)) && IsLinkElsewhere(current))
                 throw new IOException("לא ניתן לארוז קישור לתיקייה או לקובץ אחר: " + Path.GetFileName(current));
             if (string.Equals(current.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) break;
             current = Path.GetDirectoryName(current);

@@ -336,7 +336,7 @@ function renderStatus() {
   renderWizardMoodle();
 }
 $('moodlePill').onclick = () => { if (S.moodle === 'ready') toast('Moodle מחובר ✓'); else connectMoodle(); };
-$('aiPill').onclick = () => { if (S.ai && S.ai.ready) toast(aiName() + ' מחובר ✓'); else openWizard(1); };
+$('aiPill').onclick = () => { if (S.ai && S.ai.ready) toast(aiName() + ' מחובר ✓'); else openWizard(3); };
 $('moodleConnect').onclick = connectMoodle;
 // ---------- Shared summaries (a OneDrive folder that friends share) ----------
 S.sync = { offers: [], friends: [], shareCourses: [] };
@@ -475,7 +475,7 @@ function renderBanners() {
     const notice = bannerEl(`גרסה חדשה זמינה: ${esc(S.update.version)}`, S.update.canAuto ? 'הורד והתקן בסגירה' : 'להורדה', () => S.update.canAuto ? send({ type: 'installUpdate' }) : send({ type: 'openLink', url: S.update.url }), 'pc-only');
     const later = h('<button class="small ghost">לא עכשיו</button>'); later.onclick = () => { S.dismissedUpdate = S.update.version; renderBanners(); }; notice.append(later); b.append(notice);
   }
-  if (S.ai && !S.ai.ready && !S.ai.setup) b.append(bannerEl('חבר את המנוע החכם כדי לסכם שיעורים ולשאול שאלות', 'חבר עכשיו', () => openWizard(1), 'warn'));
+  if (S.ai && !S.ai.ready && !S.ai.setup) b.append(bannerEl('חבר את המנוע החכם כדי לסכם שיעורים ולשאול שאלות', 'חבר עכשיו', () => openWizard(3), 'warn'));
   if (syncTotal() > 0) b.append(bannerEl(`חברים שיתפו איתך ${syncTotal()} סיכומים לקורסים שלך`, 'לקורסים', () => show('courses')));
   if (S.moodle === 'login' && !(S.courses && S.courses.length)) b.append(bannerEl('צריך להתחבר ל-Moodle כדי לראות את הקורסים', 'התחבר', connectMoodle, 'warn'));
   // 'login' means the Moodle sign-in is missing or expired (e.g. a new computer); a silent retry can't fix that, so offer the sign-in.
@@ -601,7 +601,7 @@ function renderStats() {
   const openTasks = (S.tasks || []).filter(t => !t.done).length;
   const week = homeEvents().filter(e => e.when && !e.overdue && e.when * 1000 - Date.now() < 7 * 86400000).length;
   const exams = ((S.timetable && S.timetable.exams) || []).filter(x => x.date && new Date(x.date + 'T12:00:00') >= new Date(new Date().toDateString())).sort((a, b) => a.date.localeCompare(b.date));
-  const days = exams.length ? Math.max(0, Math.round((new Date(exams[0].date + 'T12:00:00') - new Date(new Date().toDateString())) / 86400000)) : null;
+  const days = exams.length ? Math.max(0, daysFromToday(exams[0].date)) : null;
   const tile = (ic, cls, value, label) => `<div class="stat-tile"><span class="ic ${cls}" data-ic="${ic}"></span><div><b>${value}</b><small>${label}</small></div></div>`;
   box.innerHTML = tile('book', 'file', S.courses ? cur.length : '·', 'קורסים בסמסטר')
     + tile('check', 'assign', openTasks, openTasks === 1 ? 'מטלה פתוחה שלי' : 'מטלות פתוחות שלי')
@@ -637,7 +637,7 @@ function renderNextUp() {
   }
   const exams = (tt.exams || []).filter(x => x.date && new Date(x.date + 'T12:00:00') >= new Date(now.toDateString())).sort((a, b) => a.date.localeCompare(b.date));
   if (exams.length) {
-    const x = exams[0], days = Math.round((new Date(x.date + 'T12:00:00') - new Date(now.toDateString())) / 86400000);
+    const x = exams[0], days = daysFromToday(x.date);
     const r = h(`<div class="next-row"><span class="ic assign" data-ic="exam"></span><div class="grow"><small>המבחן הבא</small><b dir="auto"></b><span class="muted" dir="auto"></span></div><span class="chip ${days < 14 ? 'warn' : ''}"></span></div>`);
     r.querySelector('b').textContent = x.course + (x.moed ? ' · מועד ' + x.moed : '');
     r.querySelector('.muted').textContent = [x.date.split('-').reverse().join('/'), x.time, x.room].filter(Boolean).join(' · ');
@@ -1834,20 +1834,23 @@ function jobLog(id, line) {
 
 // ---------- Sites ----------
 // A lecture summary inside the app: the page, with a way back to the lecture, to the chat and to the PDF.
-function openViewer(path, title, pdf, lec) {
+// The course the open summary belongs to (it can differ from the course page the student is on, e.g. from a toast).
+function viewerCourse() { return (S.viewer && S.viewer.course) || (S.course ? S.course.name : ''); }
+function openViewer(path, title, pdf, lec, course) {
+  course = course || (S.course ? S.course.name : '');
   if (isRemote()) {
     // The summary opens full screen on the phone (remote-host.js); S.viewer is kept so the chat knows which summary it is about.
-    if (path) { S.viewer = { path, title, pdf, lec }; send({ type: 'viewFile', path }); }
+    if (path) { S.viewer = { path, title, pdf, lec, course }; send({ type: 'viewFile', path }); }
     return;
   }
-  S.viewer = { path, title, pdf, lec };
+  S.viewer = { path, title, pdf, lec, course };
   $('summaryChat').hidden = true;
   $('viewerShareNote').hidden = true;
   $('viewerTitle').textContent = title;
   $('viewerPdf').hidden = !pdf;
   show('sites');
 }
-$('viewerBack').onclick = () => { S.viewer = null; show('course'); };
+$('viewerBack').onclick = () => { S.viewer = null; show(S.course ? 'course' : 'courses'); };
 // The Gemini-only summary chat is connected in summary-chat.js.
 $('viewerPdf').onclick = () => S.viewer && S.viewer.pdf && send({ type: 'openPath', path: S.viewer.pdf });
 // "Share" opens a small menu: a ZIP file, or the shared OneDrive folder.
@@ -1865,7 +1868,7 @@ function shareSummary(cloud) {
   $('viewerShareNote').hidden = false;
   $('viewerShareNote').classList.remove('error');
   $('viewerShareStatus').textContent = 'בחר היכן לשמור את קובץ ה־ZIP';
-  send({ type: 'shareSummary', onedrive: !!cloud, requestId, course: S.course.name, path: S.viewer.path, pdf: S.viewer.pdf || '', title: S.viewer.title });
+  send({ type: 'shareSummary', onedrive: !!cloud, requestId, course: viewerCourse(), path: S.viewer.path, pdf: S.viewer.pdf || '', title: S.viewer.title });
 }
 $('viewerShareDismiss').onclick = () => { $('viewerShareNote').hidden = true; $('viewerShare').focus(); };
 function summaryShareStatus(m) {
@@ -2387,7 +2390,7 @@ function onMessage(m) {
     case 'chatDone': if(!S.course || S.course.name!==m.course || S.chatScope!==(m.scope||'course'))break; if (thinking) { thinking.remove(); thinking = null; } S.chatBusy = false; $('chatSend').disabled = false; addCheckButton(); break;
     case 'summaryReady':
       // The summary is not opened in a browser: a button opens its interactive version inside the app (the PDF is already in the lecture's folder).
-      toast(`הסיכום של הרצאה ${m.num} מוכן`, { action: 'פתח את הסיכום', ms: 20000, onAction: () => openViewer(m.page, `הרצאה ${m.num} · סיכום`, m.pdf, m.num) });
+      toast(`הסיכום של הרצאה ${m.num} מוכן`, { action: 'פתח את הסיכום', ms: 20000, onAction: () => openViewer(m.page, `הרצאה ${m.num} · סיכום`, m.pdf, m.num, m.course) });
       break;
     case 'authCode': S.authCode = m.state === 'wait' ? { kind: m.kind, url: m.url, phase:m.phase } : null; renderProviders(); break;
     case 'loginUrl':
@@ -2678,7 +2681,7 @@ function renderTasks(box) {
     saveTasks();
   };
   box.append(form);
-  const dayDiff = (t) => t.due ? Math.round((new Date(t.due + 'T12:00:00') - new Date(new Date().toDateString())) / 86400000) : null;
+  const dayDiff = (t) => t.due ? daysFromToday(t.due) : null;
   const row = (t) => {
     const days = dayDiff(t);
     const when = days == null ? '' : days < 0 ? 'עבר המועד' : days === 0 ? 'היום' : days === 1 ? 'מחר' : 'בעוד ' + days + ' ימים';

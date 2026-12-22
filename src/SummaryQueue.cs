@@ -85,8 +85,9 @@ partial class HitStudent
         {
             if (!success)
             {
-                string pdf = LecturePdfPath(course, num);
-                if (File.Exists(pdf + ".previous")) File.Copy(pdf + ".previous", pdf, true);
+                // A PDF open in a viewer can refuse the copy; that must not skip the rest (or leave the queue locked).
+                try { string pdf = LecturePdfPath(course, num); if (File.Exists(pdf + ".previous")) { File.Copy(pdf + ".previous", pdf, true); File.Delete(pdf + ".previous"); } }
+                catch (Exception ex) { if (!shuttingDown) Toast("לא הצלחתי להחזיר את קובץ ה-PDF הקודם (אולי הוא פתוח?): " + Trunc(ex.Message, 100), true); }
                 try
                 {
                     if (File.Exists(page)) File.Copy(page, partial, true);
@@ -98,6 +99,7 @@ partial class HitStudent
             if (success)
             {
                 try { if (File.Exists(backup)) File.Delete(backup); if (File.Exists(partial)) File.Delete(partial); } catch { }
+                try { string pdf = LecturePdfPath(course, num); if (File.Exists(pdf + ".previous")) File.Delete(pdf + ".previous"); } catch { }
             }
             summaryQueued.Remove(key); summaryRunning.Remove(key); summaryProgress.Remove(key);
             bool wasStopped; aiStopped.TryRemove("sum|" + key, out wasStopped);

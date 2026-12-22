@@ -11,7 +11,7 @@ const CHAT_MODELS=[
  {id:'gemini:gemini-3.8-flash-medium',p:'gemini',label:'Gemini 3.8 Flash',note:'מהיר'},
  {id:'openai:',p:'openai',label:'ChatGPT',note:'המודל של המנוי שלך'}];
 const PROVIDER_NAME={claude:'Claude',gemini:'Gemini',openai:'ChatGPT'};
-function mathCourse(){return /חשבון|אינפי|משוואות|דיפרנציאל|פיסיקה|פיזיקה|אלגברה|לינארית|הסתברות|סטטיסטיקה|מתמטיקה|מכניקה|אותות|calculus|physics|algebra|math/i.test(S.course?.name||'');}
+function mathCourse(){return /חשבון|אינפי|משוואות|דיפרנציאל|פיסיקה|פיזיקה|אלגברה|לינארית|הסתברות|סטטיסטיקה|מתמטיקה|מכניקה|אותות|calculus|physics|algebra|math/i.test(viewerCourse());}
 function modelReady(p){const a=S.ai||{};return p==='claude'?!!a.claude?.loggedIn:!!(a.helpers&&a.helpers[p]==='account');}
 function recommendedModel(){const order=mathCourse()?['claude:sonnet','claude:opus','gemini:gemini-4-hydrogen-high','openai:']:['claude:sonnet','gemini:gemini-3.8-flash-medium','openai:','claude:opus'];return order.find(id=>modelReady(CHAT_MODELS.find(m=>m.id===id).p))||order[0];}
 function chatModel(){let id='';try{id=localStorage.getItem('sumit-chat-model')||'';}catch{}const m=CHAT_MODELS.find(x=>x.id===id);return m&&modelReady(m.p)?m.id:recommendedModel();}
@@ -28,8 +28,8 @@ function openSummaryChat(){if(!S.viewer)return;setSummaryChatOpen(true);renderCh
 function closeSummaryChat(){setSummaryChatOpen(false);}
 // On a phone or tablet the summary is shown full screen by remote-host.js; the same chat opens over it as a bottom sheet.
 window.sumitSummaryChat={
- available:()=>!!(S.viewer&&S.course),
- open(){if(!S.viewer||!S.course)return false;const el=$('summaryChat');if(el.parentElement!==document.body)document.body.appendChild(el);el.classList.add('remote-sheet');openSummaryChat();return true;},
+ available:()=>!!(S.viewer&&viewerCourse()),
+ open(){if(!S.viewer||!viewerCourse())return false;const el=$('summaryChat');if(el.parentElement!==document.body)document.body.appendChild(el);el.classList.add('remote-sheet');openSummaryChat();return true;},
  close(){closeSummaryChat();},
  isOpen:()=>!$('summaryChat').hidden};
 function growSummaryInput(){const t=$('summaryChatText');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,180)+'px';}
@@ -60,8 +60,8 @@ async function addChatImage(blob,text='',thread=summaryThread()){
 const remote=document.documentElement.classList.contains('remote');if(remote){const c2=canvas.getContext('2d');c2.globalCompositeOperation='destination-over';c2.fillStyle='#fff';c2.fillRect(0,0,canvas.width,canvas.height);}const image=remote?canvas.toDataURL('image/jpeg',0.85):canvas.toDataURL('image/png');if(image.length>2800000)throw new Error('התמונה כבדה מדי. נסה לחתוך לאזור הרלוונטי.');if(thread.attachments.length>=6)return;thread.attachments.push({id:crypto.randomUUID(),image,text});if(summaryThread()===thread)renderSummaryChat();}catch(e){toast(e.message||'לא ניתן לקרוא את התמונה');}finally{URL.revokeObjectURL(url);}
 }
 $('viewerChat').onclick=()=>{if(!$('summaryChat').hidden)closeSummaryChat();else openSummaryChat();};
-$('summaryChatNew').onclick=()=>{const t=summaryThread();if(!t||summaryChatJob?.path===S.viewer.path)return;t.messages=[];t.attachments=[];t.draft='';send({type:'summaryChatReset',course:S.course?S.course.name:'',path:S.viewer.path});renderSummaryChat();$('summaryChatText').focus();};
-$('summaryLearningReset').onclick=()=>{if(S.viewer&&S.course)send({type:'resetLearningNeeds',course:S.course.name,path:S.viewer.path});};
+$('summaryChatNew').onclick=()=>{const t=summaryThread();if(!t||summaryChatJob?.path===S.viewer.path)return;t.messages=[];t.attachments=[];t.draft='';send({type:'summaryChatReset',course:viewerCourse(),path:S.viewer.path});renderSummaryChat();$('summaryChatText').focus();};
+$('summaryLearningReset').onclick=()=>{if(S.viewer&&viewerCourse())send({type:'resetLearningNeeds',course:viewerCourse(),path:S.viewer.path});};
 $('summaryChatClose').onclick=closeSummaryChat;
 $('summaryChatClearSelection').onclick=()=>{const t=summaryThread();if(t){t.attachments=[];renderSummaryChat();}};
 $('summaryChatAttach').onclick=()=>$('summaryChatFiles').click();
@@ -72,7 +72,7 @@ $('summaryChatSend').onclick=()=>{const t=summaryThread(),text=$('summaryChatTex
  const requestId='summary-chat-'+Date.now(),sent=t.attachments,images=sent.map(a=>a.image),notes=sent.map((a,i)=>'תמונה '+(i+1)+': '+a.text).join('\n');
  // The question goes with its own pictures; the next question starts clean.
  summaryChatJob={requestId,path:S.viewer.path,text,attachments:sent};t.messages.push({role:'user',text,images});t.draft='';t.attachments=[];
- const model=chatModel();summaryChatJob.model=CHAT_MODELS.find(x=>x.id===model).label;send({type:'summaryChat',requestId,course:S.course.name,path:S.viewer.path,text,images,imageNotes:notes,model});renderSummaryChat();};
+ const model=chatModel();summaryChatJob.model=CHAT_MODELS.find(x=>x.id===model).label;send({type:'summaryChat',requestId,course:viewerCourse(),path:S.viewer.path,text,images,imageNotes:notes,model});renderSummaryChat();};
 $('summaryChatText').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('summaryChatSend').click();}};
 function summaryImageBlob(data){return new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'});}
 async function summaryChatEvent(m){if(m.type==='summaryChatPartial'){if(m.requestId!==summaryChatJob?.requestId||m.path!==summaryChatJob.path)return;summaryChatJob.partial=m.text;if(S.viewer)renderSummaryChat();return;}if(m.type==='summarySelectionReady'){if(S.viewer?.path!==m.path||S.view!=='sites')return;const t=summaryThread();openSummaryChat();await addChatImage(summaryImageBlob(m.image),m.text,t);return;}if(m.type!=='summaryChatResult'||m.requestId!==summaryChatJob?.requestId||m.path!==summaryChatJob.path)return;const t=summaryThreads.get(m.path);if(t){if(m.error){const last=t.messages[t.messages.length-1];if(last&&last.role==='user')t.messages.pop();t.messages.push({role:'error',text:m.text});t.draft=summaryChatJob.text;t.attachments=summaryChatJob.attachments||[];}else t.messages.push({role:'assistant',text:m.text,provider:m.provider,model:summaryChatJob.model&&CHAT_MODELS.find(x=>x.label===summaryChatJob.model)?.p===m.provider?summaryChatJob.model:''});}summaryChatJob=null;if(S.viewer)renderSummaryChat();}

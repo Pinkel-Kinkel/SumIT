@@ -63,6 +63,7 @@ partial class HitStudent
     // The student said yes: download the lessons with new items, then rebuild the summary PDF of each lecture that changed.
     async void GetNewMaterial(string course, ArrayList sections, ArrayList nums)
     {
+        sections = MoodleSectionsFor(course, sections);
         if (sections == null || nums == null) return;
         var wanted = new HashSet<int>(nums.Cast<object>().Select(Convert.ToInt32));
         var list = sections.Cast<Dictionary<string, object>>().Where(s => wanted.Contains(Int(s, "num"))).ToList();

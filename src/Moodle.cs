@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -131,6 +131,11 @@ partial class HitStudent
     async Task EnsureMoodle(bool interactive)
     {
         if (await MoodleReady()) return;
+        // A background read while the sign-in or SMS code page is open must not load Moodle over it: that throws away
+        // what the student is typing there and can start a new sign-in (and a new code).
+        string here = moodle.Source == null ? "" : moodle.Source.ToString();
+        if (!interactive && lastMoodleState == "login" && here.Length > 0 && (!here.StartsWith(MoodleBase, StringComparison.OrdinalIgnoreCase) || here.IndexOf("/login", StringComparison.OrdinalIgnoreCase) >= 0))
+            throw new Exception("צריך להתחבר ל-Moodle");
         SendMoodle("connecting", "");
         moodleCancelled = false;
         moodle.CoreWebView2.Navigate(MoodleBase + "/my/");
@@ -630,7 +635,7 @@ return out;";
             Send(new
             {
                 type = "course", id = id, name = name, folder = CourseDir(name), sections = sections,
-                lecturer = Str(meta, "lecturer"), lecturerGuess = meta["lecturerGuess"], local = CourseLocal(name),
+                lecturer = Str(meta, "lecturer"), lecturerGuess = meta.ContainsKey("lecturerGuess") ? meta["lecturerGuess"] : new ArrayList(), local = CourseLocal(name),
                 notability = NotabilityInfo(name)
             });
         }
@@ -883,7 +888,23 @@ return out;";
 
     readonly HashSet<string> syncingCourses = new HashSet<string>();
 
-    async void SyncCourse(string course, ArrayList sections) { await SyncCourseAsync(course, sections); }
+    async void SyncCourse(string course, ArrayList sections) { await SyncCourseAsync(course, MoodleSectionsFor(course, sections)); }
+
+    // The course page sends its lecture list, which has no Moodle items. The Moodle sections (with their files) were
+    // saved when the course was last opened or checked, so a download uses those; the sent list is only a fallback.
+    ArrayList MoodleSectionsFor(string course, ArrayList sent)
+    {
+        try
+        {
+            bool sentHasItems = sent != null && sent.Cast<object>().Any(o => { var d = o as Dictionary<string, object>; return d != null && d.ContainsKey("items") && d["items"] is ArrayList && ((ArrayList)d["items"]).Count > 0; });
+            if (sentHasItems) return sent;
+            var meta = LoadMeta(course);
+            var cached = meta.ContainsKey("sectionsCache") ? meta["sectionsCache"] as ArrayList : null;
+            if (cached != null && cached.Count > 0) return new ArrayList(cached.Cast<object>().Where(o => o is Dictionary<string, object>).ToList());
+        }
+        catch { }
+        return sent;
+    }
 
     // First run: download every course the student picked, one after another, in the background.
     async void PrepareCourses(ArrayList courses)

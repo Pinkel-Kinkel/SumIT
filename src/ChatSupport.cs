@@ -17,10 +17,13 @@ partial class HitStudent
         var images=value as IList;if(images==null||images.Count>6)throw new Exception("אפשר לצרף עד 6 תמונות.");
         foreach(object item in images){
             string data=item as string;
-            if(data==null||!data.StartsWith("data:image/png;base64,")||data.Length>2800000)throw new Exception("תמונה לא תקינה או גדולה מדי.");
-            byte[] png=Convert.FromBase64String(data.Substring(22));
+            // The PC sends PNG; the phone and tablet send JPEG (smaller over the network). Everything after this expects PNG.
+            bool isPng=data!=null&&data.StartsWith("data:image/png;base64,"),isJpeg=data!=null&&data.StartsWith("data:image/jpeg;base64,");
+            if(data==null||!(isPng||isJpeg)||data.Length>2800000)throw new Exception("תמונה לא תקינה או גדולה מדי.");
+            byte[] png=Convert.FromBase64String(data.Substring(data.IndexOf(',')+1));
             using(var stream=new MemoryStream(png))using(var image=Image.FromStream(stream)){
                 if(image.Width>4096||image.Height>4096||image.Width<1||image.Height<1)throw new Exception("ממדי התמונה גדולים מדי.");
+                if(isJpeg){using(var outStream=new MemoryStream()){image.Save(outStream,System.Drawing.Imaging.ImageFormat.Png);png=outStream.ToArray();}}
             }
             result.Add(png);
         }
