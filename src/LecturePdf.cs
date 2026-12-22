@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -282,8 +282,7 @@ partial class HitStudent
             // The summary first, then each homework sheet (with pointers when there are, the original otherwise).
             string exercises = Path.Combine(LectureDir(course, num), Exercises);
             string pointers = Path.Combine(exercises, PointersFolder);
-            var sheets = Directory.Exists(pointers) ? Directory.GetFiles(pointers, "*.pdf").OrderBy(f => f).ToList() : new List<string>();
-            if (sheets.Count == 0 && Directory.Exists(exercises)) sheets = Directory.GetFiles(exercises, "*.pdf").OrderBy(f => f).ToList();
+            var sheets = HomeworkSheetsForPdf(exercises, pointers);
             Directory.CreateDirectory(Path.GetDirectoryName(outPdf));
             if (sheets.Count > 0)
             {
@@ -328,12 +327,14 @@ partial class HitStudent
             core.Navigate(new Uri(htmlPath).AbsoluteUri);
             if (await Task.WhenAny(loaded.Task, Task.Delay(60000)) != loaded.Task || !loaded.Task.Result) { pdfFailure = "דף הסיכום לא נטען"; return false; }
             // Wait for the local math renderer and fonts before printing.
-            for (int i = 0; i < 24; i++)
+            bool mathReady = false;
+            for (int i = 0; i < 60; i++)
             {
                 string ready = await core.ExecuteScriptAsync("(document.readyState==='complete'&&document.fonts&&document.fonts.status==='loaded'&&document.documentElement.dataset.sumitMath==='ready')?'1':'0'");
-                if (ready == "\"1\"" && i >= 4) break;
+                if (ready == "\"1\"" && i >= 4) { mathReady = true; break; }
                 await Task.Delay(500);
             }
+            if (!mathReady) Diagnostic("pdfMath", "", "not-ready");
             var ps = env.CreatePrintSettings();
             ps.ShouldPrintBackgrounds = true; ps.ShouldPrintHeaderAndFooter = false;
             ps.PageWidth = 8.27; ps.PageHeight = 11.69;
@@ -362,4 +363,36 @@ if doc.page_count == 0:
 doc.set_toc(toc)
 doc.save(out, garbage=3, deflate=True)
 ";
+
+    // The homework sheets for the combined PDF: each sheet's pointer copy when the AI made one, the original otherwise.
+    // A sheet the AI could not annotate still goes in; solution files only go in when there are no pointer copies at all
+    // (as before), so the hints do not come with the answers.
+    static List<string> HomeworkSheetsForPdf(string exercises, string pointers)
+    {
+        var pointed = Directory.Exists(pointers) ? Directory.GetFiles(pointers, "*.pdf").OrderBy(f => f).ToList() : new List<string>();
+        var originals = Directory.Exists(exercises) ? Directory.GetFiles(exercises, "*.pdf").OrderBy(f => f).ToList() : new List<string>();
+        if (pointed.Count == 0) return originals;
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sheets = new List<string>();
+        Func<string, string> bare = pf => Path.GetFileNameWithoutExtension(pf).Replace("מפנים", "").Trim(' ', '-', '_', '(', ')');
+        var pick = new Dictionary<string, string>();
+        foreach (string o in originals)   // first the exact names ("תרגיל 1" is not "תרגיל 10")
+        {
+            string name = Path.GetFileNameWithoutExtension(o);
+            string m = pointed.FirstOrDefault(pf => !used.Contains(pf) && string.Equals(bare(pf), name, StringComparison.OrdinalIgnoreCase));
+            if (m != null) { used.Add(m); pick[o] = m; }
+        }
+        foreach (string o in originals)
+        {
+            string name = Path.GetFileNameWithoutExtension(o);
+            string match;
+            if (!pick.TryGetValue(o, out match))
+                match = pointed.FirstOrDefault(pf => !used.Contains(pf) && Path.GetFileNameWithoutExtension(pf).StartsWith(name + " ", StringComparison.OrdinalIgnoreCase));
+            if (match != null) { used.Add(match); sheets.Add(match); continue; }
+            if (name.IndexOf("פתרון", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("solution", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            sheets.Add(o);
+        }
+        foreach (string pf in pointed) if (!used.Contains(pf)) sheets.Add(pf);
+        return sheets;
+    }
 }

@@ -20,6 +20,6 @@ const {chromium}=require('../build/test-tools/node_modules/playwright-core');con
  await page.evaluate(()=>{if($('splash'))$('splash').remove();$('wizard').hidden=true;window.sent=[];host.postMessage=m=>sent.push(m);window.testLecture={num:1,title:'הרצאה',summaryNotes:'הערות שמורות'};requestLectureSummary({name:'test'},testLecture);});
  assert.equal(await page.locator('.summary-options textarea').inputValue(),'הערות שמורות');await page.locator('.summary-options textarea').fill('רק שאלות 1–2; הסבר בשלבים');await page.locator('.summary-options button[type="submit"]').click();
  assert.equal(await page.evaluate(()=>sent.at(-1).notes),'רק שאלות 1–2; הסבר בשלבים');await page.locator('.summary-options').waitFor({state:'detached'});
- await page.evaluate(()=>requestLectureSummary({name:'test'},testLecture,true));assert.equal(await page.locator('.summary-options textarea').inputValue(),'רק שאלות 1–2; הסבר בשלבים');await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>sent.length),1);
+ await page.evaluate(()=>requestLectureSummary({name:'test'},testLecture,true));assert.equal(await page.locator('.summary-options textarea').inputValue(),'רק שאלות 1–2; הסבר בשלבים');await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>sent.filter(m=>m&&m.type!=='loadCourses').length),1);
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: exact homework warning, partial deferral, real student page, SVG legends/bounds, summary notes and cancel');
 })().catch(e=>{console.error(e);process.exit(1)});

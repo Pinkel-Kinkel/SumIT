@@ -51,10 +51,9 @@ partial class HitStudent
             }
             progress = merged;
             progressStamp = stamp;
-            if (conflicts)
+            if (conflicts && SaveProgress())
             {
-                SaveProgress();
-                // The conflict copies are SumIT's own files and their ticks are now in progress.json.
+                // The conflict copies are SumIT's own files and their ticks are now in progress.json (kept if saving failed).
                 foreach (var f in files) if (!string.Equals(f, ProgressFile, StringComparison.OrdinalIgnoreCase)) try { File.Delete(f); } catch { }
             }
             return true;
@@ -62,7 +61,7 @@ partial class HitStudent
         catch { if (progress == null) progress = new Dictionary<string, object[]>(); return false; }
     }
 
-    void SaveProgress()
+    bool SaveProgress()
     {
         try
         {
@@ -74,8 +73,9 @@ partial class HitStudent
             File.WriteAllText(temp, json.Serialize(new Dictionary<string, object> { { "version", 1 }, { "read", read } }));
             if (File.Exists(ProgressFile)) File.Replace(temp, ProgressFile, null); else File.Move(temp, ProgressFile);
             progressStamp = File.GetLastWriteTimeUtc(ProgressFile);
+            return true;
         }
-        catch (Exception ex) { Toast("לא הצלחתי לשמור את הסימון: " + ex.Message, true); }
+        catch (Exception ex) { Toast("לא הצלחתי לשמור את הסימון: " + ex.Message, true); return false; }
     }
 
     void SendProgress()

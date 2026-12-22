@@ -1798,7 +1798,9 @@ partial class HitStudent
             lock (sync)
             {
                 if (closed) return;
-                if (queue.Count >= RemoteMaxSseQueue) queue.Dequeue();
+                // A phone that stopped reading (asleep) would silently lose messages; drop the connection instead,
+                // so it reconnects and asks for the whole state again.
+                if (queue.Count >= RemoteMaxSseQueue) { closed = true; queue.Clear(); Monitor.PulseAll(sync); try { tcp.Close(); } catch { } return; }
                 queue.Enqueue(jsonPayload);
                 Monitor.Pulse(sync);
             }
