@@ -670,7 +670,7 @@ return out;";
 
     static int CountFiles(string dir)
     {
-        return Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Count(f => !Path.GetFileName(f).StartsWith(".")) : 0;
+        return Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Count(f => !Path.GetFileName(f).StartsWith(".") && f.IndexOf("\\img\\", dir.Length, StringComparison.OrdinalIgnoreCase) < 0) : 0;   // img = pictures of the pages SumIT made
     }
 
     object LocalInfo(string course, int num)

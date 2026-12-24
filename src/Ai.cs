@@ -1044,14 +1044,18 @@ partial class HitStudent
         if (!result.Error && File.Exists(prepPage))
         {
             // Every exam question must carry its full wording and source, like the homework cards.
-            var missing = MissingQuestionStatements(File.ReadAllText(prepPage));
-            if (missing.Count > 0)
+            ShareFiguresInPage(prepPage);
+            string prepHtml = File.ReadAllText(prepPage);
+            var missing = MissingQuestionStatements(prepHtml);
+            var figures = MissingStatementFigures(prepHtml);
+            if (missing.Count > 0 || figures.Count > 0)
             {
-                status("משלים נוסחים מלאים לשאלות המבחן…");
+                status(missing.Count > 0 ? "משלים נוסחים מלאים לשאלות המבחן…" : "מוסיף ציורים לשאלות המבחן…");
                 var repair = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + CompleteQuestionPolicy
-                    + "תקן את דף ההכנה למבחן \"" + prepPage + "\". בבדיקת המבנה חסרים נוסחים או מקורות בשאלות: " + string.Join(", ", missing)
-                    + ". קרא את קבצי המבחנים המקוריים והשלם את הנוסח המלא והמקור (קובץ, שנה ומועד, מספר שאלה). שמור את הפתרונות, העוגנים ועיצוב הדף; אל תמציא נתונים." + WorkAlone);
-                if (repair != null && repair.Error) result = repair;
+                    + "תקן את דף ההכנה למבחן \"" + prepPage + "\"." + (missing.Count > 0 ? " בבדיקת המבנה חסרים נוסחים או מקורות בשאלות: " + string.Join(", ", missing) + "." : "") + StatementFiguresRepair(figures)
+                    + " קרא את קבצי המבחנים המקוריים והשלם את הנוסח המלא והמקור (קובץ, שנה ומועד, מספר שאלה). שמור את הפתרונות, העוגנים ועיצוב הדף; אל תמציא נתונים." + WorkAlone);
+                if (repair != null && repair.Error && (missing.Count > 0 || Stopped(key))) result = repair;
+                if (File.Exists(prepPage)) ShareFiguresInPage(prepPage);
             }
         }
         if (!result.Error) { try { PrepareStudyPage(prepPage); } catch { } }   // the page renders its formulas and opens inside the app
