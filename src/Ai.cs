@@ -1009,9 +1009,17 @@ partial class HitStudent
             + "- כל נושא מלמדים מתוך המבחנים הפתורים: קודם מה הנושא ולמה צריך אותו, אחר כך שאלה פתורה מהמבחן כדוגמה מלאה, ומהפתרונות הרשמיים לומדים ומראים איך המרצה כותב תשובה (סימונים, רמת פירוט, מה מנמקים).\n"
             + "- חומר ההרצאות (מצגות, מחברות, תמלולים) משמש להשלים הסבר שחסר במבחנים. נושא מהסילבוס שאין עליו אף שאלה במבחנים מקבל הסבר קצר וסבירות 'נמוכה' עם הנימוק.\n";
         Action<string> status = s => Send(new { type = "courseStatus", course = course, text = s, busy = true });
-        string pastFailure = await DigestPastRecordings(course, status);
+        string prepPage = ExamPageFile(course);
+        bool ignored; aiStopped.TryRemove(StopKey(key), out ignored); aiStopped.TryRemove(StopKey("past|" + course), out ignored);   // a stop belongs to the previous build
+        try { PrepareStudyPage(prepPage); } catch { }   // opening the old page during the build then changes nothing in it
+        string before = PageHash(prepPage);
+        SaveExamBuild(course, "building", before, 0, "");
+        string pastFailure;
+        try { pastFailure = await DigestPastRecordings(course, status); }
+        catch (Exception ex) { pastFailure = ex.Message; }
         if (pastFailure != null)
         {
+            SaveExamBuild(course, "failed", before, 0, pastFailure);
             Send(new { type = "courseStatus", course = course, text = pastFailure, busy = false, error = true });
             SendCourseLocal(course);
             return;
@@ -1026,8 +1034,13 @@ partial class HitStudent
             + fewSummaries
             + PastRecordingsInstructions(course)
             + "ובנה את דף \"" + Exams + "/" + ExamPrepPage + "\" לפי המבנה שלמעלה. " + (fewSummaries.Length > 0 ? "התחל מהסילבוס ומהמבחנים הפתורים." : "התחל מסיכומי ההרצאות הקיימים וחזור למקורות רק להשלמת פערים.") + WorkAlone;
-        var result = await CourseTask(key, course, status, prompt);
-        string prepPage = Path.Combine(CourseDir(course), Exams, ExamPrepPage);
+        int recordings = PastTranscripts(course).Count(f => PastDigestReady(course, f));
+        AiResult result;
+        try { result = await CourseTask(key, course, status, prompt); }
+        catch (Exception ex) { result = new AiResult { Error = true, Text = ex.Message }; }
+        // An AI can end politely without having written the page.
+        if (!result.Error && PageHash(prepPage) == before)
+            result = new AiResult { Error = true, Provider = result.Provider, Text = "ה-AI סיים בלי לשמור דף הכנה חדש. נסה לבנות שוב" };
         if (!result.Error && File.Exists(prepPage))
         {
             // Every exam question must carry its full wording and source, like the homework cards.
@@ -1042,6 +1055,7 @@ partial class HitStudent
             }
         }
         if (!result.Error) { try { PrepareStudyPage(prepPage); } catch { } }   // the page renders its formulas and opens inside the app
+        SaveExamBuild(course, result.Error ? "failed" : "done", before, recordings, result.Error ? (Stopped(key) ? "נעצר לבקשתך" : result.Text) : "");
         Send(new { type = "courseStatus", course = course, text = result.Error ? Trunc(result.Text, 160) : "", busy = false, error = result.Error });
         SendCourseLocal(course);
         Notify(result.Error ? null : "ההכנה למבחן מוכנה", course);

@@ -31,5 +31,14 @@ const {pathToFileURL}=require('url');const path=require('path');const assert=req
  const ai=(setup,expired)=>page.evaluate(([setup,expired])=>onMessage({type:'aiStatus',status:Object.assign({},S.ai,{setup,provider:'openai',claude:{installed:true,loggedIn:!expired,expired}})}),[setup,expired]);
  await ai('login-claude',true);await page.locator('#courseBanners button',{hasText:'ביטול'}).click();assert.equal(await page.evaluate(()=>sent.some(x=>x.type==='cancelClaudeLogin')),true);
  await ai('',true);assert.equal(await banner.count(),1);await ai('',false);assert.equal(await page.locator('#courseBanners .banner').count(),0);
+ // What the exam tab says about the page's last build.
+ const built=(b,prep='x')=>page.evaluate(([b,prep])=>{S.examBusy=false;S.local=Object.assign({},S.local,{examPrep:prep,examBuild:b});renderExams();return $('pane-exams').querySelector('.card').innerText;},[b,prep]);
+ const base={at:'24.12.2026 17:00',recordings:0,total:10,reason:'',changed:false,older:false};
+ let t=await built({...base,state:'done',recordings:10});assert.match(t,/הושלם ✓ 24\.12\.2026/);assert.match(t,/10 מתוך 10/);assert.equal(await page.locator('#examBuildNote').count(),0);
+ t=await built({...base,state:'failed',reason:'נגמרה <b>המכסה</b>.',changed:true});assert.match(t,/לא הושלמה/);assert.match(t,/<b>המכסה<\/b>\. הדף שמוצג עלול להיות חלקי/);assert.doesNotMatch(t,/✓/);
+ if(process.argv[3])await page.screenshot({path:process.argv[3],fullPage:true});
+ t=await built({...base,state:'stopped'});assert.match(t,/נסגר באמצע/);assert.match(t,/הוא הקודם/);
+ t=await built({...base,state:'unknown',at:'14.11.2026',older:true});assert.match(t,/14\.11\.2026/);assert.match(t,/בלי ההקלטות/);
+ t=await built({...base,state:'elsewhere'});assert.match(t,/במחשב אחר/);
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS: previous-year recordings card, pasted links, job list and expired Claude banner');
 })().catch(e=>{console.error(e);process.exit(1)});

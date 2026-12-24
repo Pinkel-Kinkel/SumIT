@@ -432,6 +432,26 @@ if ($env:FAKE_NAME -eq 'codex' -and $m.Success) {
             check("when every AI fails the student sees the real reason", (Run(() => app.DigestPastRecordings(pastCourse, s => { })) ?? "").Contains("strange failure 77"));
             app.aiWorkOverride = provider => System.Threading.Tasks.Task.FromResult(new AiResult { Text = longAnswer }); Run(() => app.DigestPastRecordings(pastCourse, s => { }));
             check("the exam page is told to use previous-year recordings, only when there are any", app.PastRecordingsInstructions(pastCourse).Contains("past-digests") && app.PastRecordingsInstructions("no-such-course") == "" && !app.PastRecordingsInstructions(pastCourse).Contains("אין תקציר"));
+            // The exam tab tells a finished page from an old one and from one that was cut in the middle.
+            string examPage = app.ExamPageFile(pastCourse); Directory.CreateDirectory(Path.GetDirectoryName(examPage)); File.WriteAllText(Path.Combine(Path.GetDirectoryName(examPage), "exam.pdf"), "x");
+            Func<string> build = () => app.json.Serialize(app.ExamBuildInfo(pastCourse));
+            Action<Func<AiResult>> buildPage = answer => { app.aiWorkOverride = provider => System.Threading.Tasks.Task.FromResult(answer()); Run(async () => { await app.ExamPrepAsync(pastCourse); return true; }); };
+            check("no page and no build: nothing to report", app.ExamBuildInfo(pastCourse) == null);
+            File.WriteAllText(examPage, "<html><head></head><body>old</body></html>"); File.SetLastWriteTimeUtc(examPage, DateTime.UtcNow.AddDays(-30));
+            check("a page older than the recordings is reported as built without them", build().Contains("\"state\":\"unknown\"") && build().Contains("\"older\":true"));
+            app.aiStopped["past|" + pastCourse] = true; app.aiStopped["exam|" + pastCourse] = true;
+            buildPage(() => new AiResult { Error = true, Text = "usage limit reached" });
+            check("a build that ran out of tokens is not reported as ready, and the old page is recognized", build().Contains("\"state\":\"failed\"") && build().Contains("\"changed\":false") && !build().Contains("נעצר לבקשתך"));
+            buildPage(() => { File.WriteAllText(examPage, "<html><body>half"); return new AiResult { Error = true, Text = "strange failure 78" }; });
+            check("a page cut in the middle is reported as partial, with the reason", build().Contains("\"state\":\"failed\"") && build().Contains("\"changed\":true") && build().Contains("strange failure 78"));
+            buildPage(() => new AiResult { Text = "done" });
+            check("an AI that ends without writing the page did not finish it", build().Contains("\"state\":\"failed\""));
+            buildPage(() => { File.WriteAllText(examPage, "<html><head></head><body>new page</body></html>"); return new AiResult { Text = "done" }; });
+            check("a finished build is reported with its recordings", build().Contains("\"state\":\"done\"") && build().Contains("\"recordings\":2") && build().Contains("\"total\":2"));
+            app.SaveExamBuild(pastCourse, "building", HitStudent.PageHash(examPage), 0, "");
+            check("SumIT closed in the middle of a build: reported as not finished", build().Contains("\"state\":\"stopped\""));
+            File.WriteAllText(app.ExamBuildFile(pastCourse), File.ReadAllText(app.ExamBuildFile(pastCourse)).Replace(Environment.MachineName, "OTHER-PC"));
+            check("a build running on another computer is recognized", build().Contains("\"state\":\"elsewhere\""));
             app.aiWorkOverride = null; app.claudeLoggedIn = wasLogged;
             // Moodle down: the courses already on this PC still show, from the folders that remember their Moodle id.
             app.SaveMeta("offline-course", new Dictionary<string, object> { { "courseId", 4321 } });

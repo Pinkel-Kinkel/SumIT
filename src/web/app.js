@@ -1668,6 +1668,23 @@ function renderInfo() {
   icons(p);
 }
 
+// The page file alone does not say whether its last build was finished, or whether it knows the recordings.
+function examBuildChips(L, busy) {
+  const b = L.examBuild, chip = (cls, t) => `<span class="chip ${cls}">${esc(t)}</span>`;
+  if (busy) return chip('warn', 'דף ההכנה נבנה עכשיו');
+  if (!b) return L.examPrep ? chip('', 'יש דף הכנה') : '';
+  if (b.state === 'elsewhere') return chip('warn', 'דף ההכנה נבנה במחשב אחר');
+  if (b.state === 'failed' || b.state === 'stopped') return chip('bad', 'הבנייה האחרונה לא הושלמה');
+  if (b.state === 'unknown') return chip('', 'דף הכנה מ-' + b.at) + (!b.total ? '' : b.older ? chip('warn', 'בלי ההקלטות') : chip('warn', 'לא ידוע אם ההקלטות נכללו'));
+  return chip('ok', 'דף הכנה הושלם ✓ ' + b.at) + (b.total ? chip(b.recordings >= b.total ? 'ok' : 'warn', `נבנה עם ${b.recordings} מתוך ${b.total} הקלטות`) : '');
+}
+function examBuildNote(L, busy) {
+  const b = L.examBuild; if (busy || !b || (b.state !== 'failed' && b.state !== 'stopped')) return '';
+  const why = (b.state === 'stopped' ? 'SumIT נסגר באמצע הבנייה' : b.reason || 'הבנייה נעצרה').replace(/[.\s]+$/, '');
+  const page = !L.examPrep ? 'עדיין אין דף הכנה.' : b.changed ? 'הדף שמוצג עלול להיות חלקי.' : 'הדף שמוצג הוא הקודם.';
+  return `<p class="muted" id="examBuildNote" dir="auto" style="margin:10px 0 0">${esc(b.at + ': ' + why + '. ' + page)} כדי להשלים, לחץ "${L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'}".</p>`;
+}
+
 function renderExams() {
   const p = $('pane-exams'); p.innerHTML = '';
   const L = S.local || {};
@@ -1675,7 +1692,7 @@ function renderExams() {
   const card = h(`<div class="card pad-lg">
     <div class="row" style="align-items:flex-start;gap:18px"><div style="width:150px;flex:none">${ART.chat().replace('<svg', '<svg style="width:150px;height:104px"')}</div>
     <div class="grow"><h2>הכנה למבחן</h2><p class="muted" style="margin:6px 0 14px">מוסיפים מבחנים משנים קודמות, עדיף עם פתרונות. ${aiName()} קורא אותם יחד עם ההרצאות והתרגילים ומבין אילו נושאים חוזרים, איזה שאלות המרצה נותן ואיך הוא רוצה שתפתור. בסוף מקבלים דף הכנה למבחן, שמתבסס גם על הסיכומים של כל ההרצאות ועל מה שהמרצה הדגיש.</p>
-    <div class="row wrap"><span class="chip ${L.exams ? 'ok' : ''}">${L.exams || 0} קבצי מבחנים</span>${L.lecturerProfile ? '<span class="chip ok">פרופיל מרצה מוכן ✓</span>' : ''}${L.examPrep ? '<span class="chip ok">דף הכנה מוכן ✓</span>' : ''}</div></div></div>
+    <div class="row wrap"><span class="chip ${L.exams ? 'ok' : ''}">${L.exams || 0} קבצי מבחנים</span>${L.lecturerProfile ? '<span class="chip ok">פרופיל מרצה מוכן ✓</span>' : ''}${examBuildChips(L, busy)}</div>${examBuildNote(L, busy)}</div></div>
     <div class="row wrap" style="margin-top:18px" id="examActs"></div></div>`);
   p.append(card);
   const acts = card.querySelector('#examActs');

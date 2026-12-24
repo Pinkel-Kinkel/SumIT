@@ -753,7 +753,7 @@ return out;";
             pastRecordings = PastTranscripts(course).Select(f => new { name = PastName(f), ready = PastDigestReady(course, f) }).ToList<object>(),
             notes = CountFiles(Path.Combine(dir, Notebook)), cs24 = CountFiles(Path.Combine(dir, Cs24Folder)), studyPages = pageCount, info = courseInfo,
             lecturePdfs = pdfCount,
-            examPrep = File.Exists(prep) ? prep : null, lecturerProfile = File.Exists(profile) ? profile : null,
+            examPrep = File.Exists(prep) ? prep : null, examBuild = ExamBuildInfo(course), lecturerProfile = File.Exists(profile) ? profile : null,
             courseInfoMd = File.Exists(Path.Combine(dir, CourseInfoFolder + ".md")) ? Path.Combine(dir, CourseInfoFolder + ".md") : null,
             examsSkipped = Bool(LoadMeta(course), "examsSkipped"), background = BackgroundFor(course),
             setupDone = true, lectures = ManualLectures(course), lectureCalendar = LoadMeta(course).ContainsKey("lectureCalendar") ? LoadMeta(course)["lectureCalendar"] : null,
