@@ -612,7 +612,7 @@ partial class HitStudent
 
     static bool IsUsageLimit(string text)
     {
-        return Regex.IsMatch(text ?? "", @"usage limit|session limit|rate.?limit|limit reached|hit your limit|hit your session|quota[ _-]*(exceeded|exhausted)|RESOURCE_EXHAUSTED|\b429\b|5-hour limit|weekly limit", RegexOptions.IgnoreCase);
+        return Regex.IsMatch(text ?? "", @"usage limit|session limit|out of (extra )?usage|credit balance is too low|rate.?limit|limit reached|hit your limit|hit your session|quota[ _-]*(exceeded|exhausted)|RESOURCE_EXHAUSTED|\b429\b|5-hour limit|weekly limit", RegexOptions.IgnoreCase);
     }
 
     // "resets 7pm" / "resets at 19:00" -> shown to the student as-is, if the AI said it.
@@ -702,7 +702,7 @@ partial class HitStudent
             + "\n\n---\nהערות טכניות (חשוב): אסור להריץ פקודות או תוכניות (לא PowerShell, לא Python, ולא תתי-סוכנים). השתמש רק בכלי הקבצים: קריאת קובץ, רשימת תיקייה וכתיבת קובץ. "
             + "דלג על כל שלב בסקיל שדורש הרצת סקריפט (למשל יצירת קבצי PDF עם מפנים, בדיקת קישורים או הרכבה) וכתוב ישירות את קבצי ה-HTML והטקסט. קבצי PDF ותמונות אפשר לקרוא ישירות. כתוב קבצים רק בתוך תיקיית העבודה (צור תיקיות חסרות לפי הצורך). קובץ גדול (כמו דף הלימוד) כתוב בחלקים: צור קודם את הקובץ עם המבנה והחלק הראשון, ואז הוסף את שאר החלקים בעריכות נפרדות (כל כתיבה עד כ-250 שורות), ולא בכתיבה אחת ארוכה, כדי שלא תיתקע.\n"
             + "הקבצים שנמצאים בתיקיית העבודה (נתיבים יחסיים):\n" + inventory;        File.WriteAllText(taskFile, full, new UTF8Encoding(false));
-        string args = "-p " + Q("Read the file " + SumitDir + "/" + Path.GetFileName(taskFile) + " in the current folder and carry out everything it says, completely and without asking questions. Reply with the answer or a one-line summary only.")
+        string args = "-p " + Q("Read the file " + SumitDir + "/" + Path.GetFileName(taskFile) + " in the current folder and carry out everything it says, completely and without asking questions. " + (key.StartsWith("past|") ? "Reply with the full text it asks for, and nothing else." : "Reply with the answer or a one-line summary only."))
                     + " --mode accept-edits --output-format stream-json --add-dir " + Q(SkillDir);
         var envv = new Dictionary<string, string> { { "NO_COLOR", "1" } };
         // Google's servers sometimes stop answering in the middle of a long write; without a sign of life for a long time, stop and say so.

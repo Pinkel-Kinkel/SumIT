@@ -418,20 +418,19 @@ if ($env:FAKE_NAME -eq 'codex' -and $m.Success) {
             string pastCourse = "past-course", pastDir = app.PastRecordingsDir(pastCourse); Directory.CreateDirectory(pastDir);
             foreach (string n in new[] { "01", "02" }) File.WriteAllText(HitStudent.TranscriptFile(pastDir, "הקלטה " + n), "text");
             app.pythonPreparation = System.Threading.Tasks.Task.FromResult(true);
-            routed.Clear(); string stopAt = "02";
-            app.aiWorkOverride = provider => {
-                routed.Add(provider);
-                string next = app.PastTranscripts(pastCourse).FirstOrDefault(f => !app.PastDigestReady(pastCourse, f)) ?? app.PastTranscripts(pastCourse).Last();   // the next AI after a limit finds the half-written digest
-                if (stopAt != null && Path.GetFileName(next).Contains(stopAt)) { File.WriteAllText(app.PastDigestPath(pastCourse, next), new string('x', 900)); return System.Threading.Tasks.Task.FromResult(new AiResult { Error = true, Text = "usage limit reached" }); }
-                File.WriteAllText(app.PastDigestPath(pastCourse, next), new string('x', 900));
-                return System.Threading.Tasks.Task.FromResult(new AiResult { Text = "ok" }); };
+            routed.Clear(); string longAnswer = new string('x', 900); int answers = 0;
+            app.aiWorkOverride = provider => { routed.Add(provider); return System.Threading.Tasks.Task.FromResult(answers++ == 0 ? new AiResult { Text = longAnswer } : new AiResult { Error = true, Text = "usage limit reached" }); };
             string stopped = Run(() => app.DigestPastRecordings(pastCourse, s => { }));
             check("a usage limit stops the digests and keeps the finished one", stopped != null && routed[0] == "gemini" && app.PastTranscripts(pastCourse).Count(f => app.PastDigestReady(pastCourse, f)) == 1);
-            stopAt = null; routed.Clear();
-            check("trying again continues from the missing digest", Run(() => app.DigestPastRecordings(pastCourse, s => { })) == null && routed.Count == 1);
-            File.Delete(app.PastDigestPath(pastCourse, app.PastTranscripts(pastCourse)[0])); routed.Clear();
-            app.aiWorkOverride = provider => { routed.Add(provider); if (provider != "gemini") File.WriteAllText(app.PastDigestPath(pastCourse, app.PastTranscripts(pastCourse)[0]), new string('x', 900)); return System.Threading.Tasks.Task.FromResult(new AiResult { Error = provider == "gemini", Text = "stopped answering" }); };
-            check("when Gemini fails on a digest the main AI writes it", Run(() => app.DigestPastRecordings(pastCourse, s => { })) == null && string.Join(",", routed) == "gemini,claude" && app.PastDigestReady(pastCourse, app.PastTranscripts(pastCourse)[0]));
+            routed.Clear(); app.aiWorkOverride = provider => { routed.Add(provider); return System.Threading.Tasks.Task.FromResult(new AiResult { Text = longAnswer }); };
+            check("trying again continues from the missing digest, saved from the answer", Run(() => app.DigestPastRecordings(pastCourse, s => { })) == null && routed.Count == 1 && File.ReadAllText(app.PastDigestPath(pastCourse, app.PastTranscripts(pastCourse)[1])).StartsWith("xxx"));
+            foreach (string f in app.PastTranscripts(pastCourse)) File.Delete(app.PastDigestPath(pastCourse, f));
+            routed.Clear(); app.aiWorkOverride = provider => { routed.Add(provider); return System.Threading.Tasks.Task.FromResult(provider == "openai" ? new AiResult { Text = longAnswer } : new AiResult { Error = provider == "gemini", Text = "stopped answering" }); };
+            check("an AI that fails on a recording is replaced, and not tried again", Run(() => app.DigestPastRecordings(pastCourse, s => { })) == null && string.Join(",", routed) == "gemini,claude,openai,openai");
+            foreach (string f in app.PastTranscripts(pastCourse)) File.Delete(app.PastDigestPath(pastCourse, f));
+            app.aiWorkOverride = provider => System.Threading.Tasks.Task.FromResult(new AiResult { Error = true, Text = "strange failure 77" });
+            check("when every AI fails the student sees the real reason", (Run(() => app.DigestPastRecordings(pastCourse, s => { })) ?? "").Contains("strange failure 77"));
+            app.aiWorkOverride = provider => System.Threading.Tasks.Task.FromResult(new AiResult { Text = longAnswer }); Run(() => app.DigestPastRecordings(pastCourse, s => { }));
             check("the exam page is told to use previous-year recordings, only when there are any", app.PastRecordingsInstructions(pastCourse).Contains("past-digests") && app.PastRecordingsInstructions("no-such-course") == "" && !app.PastRecordingsInstructions(pastCourse).Contains("אין תקציר"));
             app.aiWorkOverride = null; app.claudeLoggedIn = wasLogged;
             // Moodle down: the courses already on this PC still show, from the folders that remember their Moodle id.
