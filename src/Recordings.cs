@@ -23,6 +23,7 @@ class Job
     public int Progress = -1;         // -1 = indeterminate
     public string VideoPath;
     public string TranscriptPath;
+    public bool TranscriptOnly;       // a recording from a previous year: only its text is needed, for the exam page
     public string Course;             // set for a lesson's recording, so the lesson card can show it
     public int Lecture;
     public Action<Job> Finished;
@@ -38,6 +39,8 @@ partial class HitStudent
     bool working;
     TaskCompletionSource<string> playInfoTcs;
     bool zoomCancelled;
+    bool zoomNeedsTranscript;   // the job wants only the subtitles, so an answer without them is not enough yet
+    string infoWithoutTranscript;
 
     void AddJob(Job j)
     {
@@ -67,7 +70,7 @@ partial class HitStudent
         Send(new
         {
             type = "job", id = j.Id, name = j.Name, url = j.Url, state = j.State, status = j.Status, progress = j.Progress,
-            hasVideo = j.VideoPath != null, hasTranscript = j.TranscriptPath != null, course = j.Course, num = j.Lecture
+            hasVideo = j.VideoPath != null, hasTranscript = j.TranscriptPath != null, course = j.Course, num = j.Lecture, past = j.TranscriptOnly
         });
     }
 
@@ -177,7 +180,9 @@ partial class HitStudent
             {
                 string body = reader.ReadToEnd();
                 // Without a valid session Zoom answers this call too, just without the video URL.
-                if (body.Contains("Mp4Url")) tcs.TrySetResult(body);
+                if (!body.Contains("Mp4Url")) return;
+                if (zoomNeedsTranscript && !Regex.IsMatch(body, "\"transcriptUrl\"\\s*:\\s*\"[^\"]")) infoWithoutTranscript = body;
+                else tcs.TrySetResult(body);
             }
         }
         catch { }
@@ -233,6 +238,13 @@ partial class HitStudent
         Log(job, "Opening " + job.Url);
 
         // 1. Load the recording page in the built-in browser. If HIT/Zoom wants a sign-in, show it to the user.
+        // Leave the previous recording first: while the next page loads, its player and subtitles would be read again.
+        playInfoTcs = null;
+        zoom.CoreWebView2.Navigate("about:blank");
+        for (int i = 0; i < 25 && (zoom.Source == null || zoom.Source.ToString() != "about:blank"); i++) await Task.Delay(200);
+        zoomNeedsTranscript = job.TranscriptOnly;
+        infoWithoutTranscript = null;
+        TimeSpan? playerSeen = null;
         playInfoTcs = new TaskCompletionSource<string>();
         zoomCancelled = false;
         zoom.CoreWebView2.Navigate(job.Url);
@@ -255,7 +267,15 @@ partial class HitStudent
             {
                 lastProbe = clock.Elapsed;
                 string found = await ProbeZoomPage();
-                if (found != null && (found.Contains("\"viewMp4Url\":\"https") || clock.Elapsed.TotalSeconds > 30))
+                // The subtitles can join the page after the player. When only they are wanted, wait for them, counting from
+                // the moment the player appeared (a sign-in before it can take minutes).
+                if (job.TranscriptOnly)
+                {
+                    if (playerSeen == null && (found != null || infoWithoutTranscript != null)) playerSeen = clock.Elapsed;
+                    bool waited = playerSeen != null && (clock.Elapsed - playerSeen.Value).TotalSeconds > 20;
+                    if (found == null || !found.Contains("\"transcriptUrl\":\"https")) found = waited ? found ?? infoWithoutTranscript : null;
+                }
+                if (found != null && (job.TranscriptOnly || found.Contains("\"viewMp4Url\":\"https") || clock.Elapsed.TotalSeconds > 30))
                 {
                     Log(job, "Read the recording from the open page.");
                     playInfoTcs.TrySetResult(found);
@@ -315,6 +335,13 @@ partial class HitStudent
                 }
                 else Log(job, "Couldn't download the transcript.");
             }
+        }
+
+        if (job.TranscriptOnly)
+        {
+            bool saved = job.TranscriptPath != null;
+            Update(job, saved ? "done" : "failed", saved ? "התמלול נשמר" : transcriptUrl.Length == 0 ? "אין להקלטה הזו תמלול ב-Zoom, אז אי אפשר להשתמש בה בדף ההכנה" : "הורדת התמלול נכשלה", saved ? 100 : 0);
+            return;
         }
 
         // 3. Video: hand the browser's session to yt-dlp.

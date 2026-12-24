@@ -15,7 +15,7 @@ partial class HitStudent
     internal static string FailureKind(string error)
     {
         if (IsUsageLimit(error)) return "rate-or-quota";
-        if (Regex.IsMatch(error ?? "", @"unauthenticated|authentication|not logged|\b401\b|\b403\b", RegexOptions.IgnoreCase)) return "authentication";
+        if (IsSignInFailure(error) || Regex.IsMatch(error ?? "", @"unauthenticated|authentication|not logged|\b401\b|\b403\b", RegexOptions.IgnoreCase)) return "authentication";
         if (Regex.IsMatch(error ?? "", @"unknown option|unrecognized|invalid argument", RegexOptions.IgnoreCase)) return "cli-arguments";
         if (Regex.IsMatch(error ?? "", @"model.*(not found|not supported)|\b404\b", RegexOptions.IgnoreCase)) return "model-unavailable";
         if (Regex.IsMatch(error ?? "", @"timeout|timed out|הזמן הקצוב", RegexOptions.IgnoreCase)) return "timeout";

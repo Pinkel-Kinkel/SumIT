@@ -34,6 +34,13 @@ public static class QaRegressions {
     Is("not from another friend", Call("SyncSeen", marks, other, "1", "s2"), false);
     Is("sign-in link", Call("IsSignInUrl", "https://is.hit.ac.il/nidp/idff/sso"), true);
     Is("ordinary link", Call("IsSignInUrl", "https://www.youtube.com/watch?v=1"), false);
+    Is("expired Claude sign-in", Call("IsSignInFailure", "Failed to authenticate: OAuth session expired and could not be refreshed"), true);
+    Is("expired is an authentication failure", Call("FailureKind", "Failed to authenticate: OAuth session expired and could not be refreshed"), "authentication");
+    Is("a usage limit is not a sign-in failure", Call("IsSignInFailure", "You've hit your session limit - resets 7pm"), false);
+    Is("other errors are not sign-in failures", Call("IsSignInFailure", "File not found: exam.pdf"), false);
+    var links = (IList)Call("ZoomLinksIn", "```\nhttps://hit-ac-il.zoom.us/rec/share/AAA.b1?from=hub\n```\nhttps://hit-ac-il.zoom.us/rec/share/AAA.b1 https://hit-ac-il.zoom.us/rec/share/CCC.d2?pwd=x1, https://evil.example/rec/share/z https://hit-ac-il.zoom.us/j/123");
+    Is("pasted Zoom links", links.Count, 2);
+    Is("passcode is kept", links[1], "https://hit-ac-il.zoom.us/rec/share/CCC.d2?pwd=x1");
     return "PASS: " + n + " QA regression checks";
   }
 }

@@ -399,6 +399,40 @@ if ($env:FAKE_NAME -eq 'codex' -and $m.Success) {
             routed.Clear(); app.aiWorkOverride = provider => { routed.Add(provider); return System.Threading.Tasks.Task.FromResult(new AiResult { Error = true, Text = "invalid input" }); };
             Run(() => app.RunAi("routing", root, "test", null, null, null));
             check("non-quota errors do not spend another provider", routed.Count == 1);
+            routed.Clear(); app.aiWorkOverride = provider => { routed.Add(provider); return System.Threading.Tasks.Task.FromResult(new AiResult { Error = provider == "claude", Text = provider == "claude" ? "Failed to authenticate: OAuth session expired and could not be refreshed" : "ready" }); };
+            routedResult = Run(() => app.RunAi("routing", root, "test", null, null, null));
+            check("an expired Claude sign-in moves on to the next AI", string.Join(",", routed) == "claude,openai" && !routedResult.Error);
+            app.aiWorkOverride = provider => System.Threading.Tasks.Task.FromResult(new AiResult { Error = true, Text = "Failed to authenticate: OAuth session expired" });
+            routedResult = Run(() => app.RunAi("routing", root, "test", null, null, null));
+            check("every sign-in expired: a Hebrew message, not reported as a usage limit", routedResult.Error && routedResult.SignIn && !routedResult.Limit && routedResult.Text.Contains("פגה"));
+            app.aiWorkOverride = null;
+            check("another AI gets the method file instead of Claude's skill name", app.MethodFileLine.Contains("METHOD.md") && !app.MethodFileLine.Contains(HitStudent.ClaudeMethodLine));
+            app.settings.Remove("claudeExpired"); int tries = 0;
+            var once = Run(() => app.ClaudeWithSignIn("signin", () => System.Threading.Tasks.Task.FromResult(new AiResult { Error = ++tries == 1, Text = tries == 1 ? "Failed to authenticate" : "ok" })));
+            check("one failed sign-in renewal is tried again", tries == 2 && !once.Error && !app.ClaudeExpired());
+            var twice = Run(() => app.ClaudeWithSignIn("signin", () => System.Threading.Tasks.Task.FromResult(new AiResult { Error = true, Text = "Failed to authenticate" })));
+            check("two failures mark the Claude sign-in as expired", twice.SignIn && app.ClaudeExpired() && !app.claudeLoggedIn);
+            app.settings.Remove("claudeExpired"); app.SaveSettings(); app.claudeLoggedIn = true;
+
+            // Recordings from previous years: one digest per transcript, kept between runs.
+            string pastCourse = "past-course", pastDir = app.PastRecordingsDir(pastCourse); Directory.CreateDirectory(pastDir);
+            foreach (string n in new[] { "01", "02" }) File.WriteAllText(HitStudent.TranscriptFile(pastDir, "הקלטה " + n), "text");
+            app.pythonPreparation = System.Threading.Tasks.Task.FromResult(true);
+            routed.Clear(); string stopAt = "02";
+            app.aiWorkOverride = provider => {
+                routed.Add(provider);
+                string next = app.PastTranscripts(pastCourse).FirstOrDefault(f => !app.PastDigestReady(pastCourse, f)) ?? app.PastTranscripts(pastCourse).Last();   // the next AI after a limit finds the half-written digest
+                if (stopAt != null && Path.GetFileName(next).Contains(stopAt)) { File.WriteAllText(app.PastDigestPath(pastCourse, next), new string('x', 900)); return System.Threading.Tasks.Task.FromResult(new AiResult { Error = true, Text = "usage limit reached" }); }
+                File.WriteAllText(app.PastDigestPath(pastCourse, next), new string('x', 900));
+                return System.Threading.Tasks.Task.FromResult(new AiResult { Text = "ok" }); };
+            string stopped = Run(() => app.DigestPastRecordings(pastCourse, s => { }));
+            check("a usage limit stops the digests and keeps the finished one", stopped != null && routed[0] == "gemini" && app.PastTranscripts(pastCourse).Count(f => app.PastDigestReady(pastCourse, f)) == 1);
+            stopAt = null; routed.Clear();
+            check("trying again continues from the missing digest", Run(() => app.DigestPastRecordings(pastCourse, s => { })) == null && routed.Count == 1);
+            File.Delete(app.PastDigestPath(pastCourse, app.PastTranscripts(pastCourse)[0])); routed.Clear();
+            app.aiWorkOverride = provider => { routed.Add(provider); if (provider != "gemini") File.WriteAllText(app.PastDigestPath(pastCourse, app.PastTranscripts(pastCourse)[0]), new string('x', 900)); return System.Threading.Tasks.Task.FromResult(new AiResult { Error = provider == "gemini", Text = "stopped answering" }); };
+            check("when Gemini fails on a digest the main AI writes it", Run(() => app.DigestPastRecordings(pastCourse, s => { })) == null && string.Join(",", routed) == "gemini,claude" && app.PastDigestReady(pastCourse, app.PastTranscripts(pastCourse)[0]));
+            check("the exam page is told to use previous-year recordings, only when there are any", app.PastRecordingsInstructions(pastCourse).Contains("past-digests") && app.PastRecordingsInstructions("no-such-course") == "" && !app.PastRecordingsInstructions(pastCourse).Contains("אין תקציר"));
             app.aiWorkOverride = null; app.claudeLoggedIn = wasLogged;
             // Moodle down: the courses already on this PC still show, from the folders that remember their Moodle id.
             app.SaveMeta("offline-course", new Dictionary<string, object> { { "courseId", 4321 } });

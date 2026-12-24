@@ -94,7 +94,7 @@ partial class HitStudent
     }
 
     // Runs a hidden process and returns its exit code and output.
-    public static Task<Tuple<int, string>> Exec(string exe, string args, string cwd = null, int timeoutMs = 600000, Dictionary<string, string> env = null)
+    public static Task<Tuple<int, string>> Exec(string exe, string args, string cwd = null, int timeoutMs = 600000, Dictionary<string, string> env = null, Action<Process> started = null)
     {
         var tcs = new TaskCompletionSource<Tuple<int, string>>();
         var output = new StringBuilder();
@@ -122,6 +122,7 @@ partial class HitStudent
             p.BeginErrorReadLine();
             // Only now: a tool that ends at once would otherwise be disposed before its output is read.
             p.EnableRaisingEvents = true;
+            if (started != null) started(p);
             Task.Delay(timeoutMs).ContinueWith(_ =>
             {
                 if (tcs.Task.IsCompleted) return;

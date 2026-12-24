@@ -137,7 +137,7 @@ partial class HitStudent
         var clock = System.Diagnostics.Stopwatch.StartNew();
         long lastSent = 0;
         string runKey = "summary-chat|" + Guid.NewGuid().ToString("N");
-        var run = RunStream(runKey, claude, args, dir, prompt, null, line =>
+        var run = ClaudeWithSignIn(runKey, () => RunStream(runKey, claude, args, dir, prompt, null, line =>
         {
             var ev = json.Deserialize<Dictionary<string, object>>(line);
             string t = Str(ev, "type");
@@ -154,7 +154,7 @@ partial class HitStudent
             if (clock.ElapsedMilliseconds - lastSent < 200) return;
             lastSent = clock.ElapsedMilliseconds;
             partial(text.ToString());
-        });
+        }));
         // A hung process would keep the chat (and the flashcards) of every course locked until a restart.
         if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromMinutes(6))) == run) return await run;
         System.Diagnostics.Process hung;

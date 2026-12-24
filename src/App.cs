@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.94";
+    public const string Version = "1.0.95";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -496,6 +496,7 @@ partial class HitStudent : Form
                 if (!IsZoomUrl(lrec)) { Toast("זה לא קישור להקלטת Zoom", true); return; }
                 QueueLectureRecording(course, Int(m, "num"), lrec, Str(m, "name"));
                 break;
+            case "addPastRecordings": AddPastRecordings(course, Str(m, "text")); break;
             case "addRecordingFile": AddRecordingFromPc(course, Int(m, "num"), Str(m, "name")); break;
             case "homework": Homework(course, Int(m, "num"), Str(m, "title")); break;
             case "learnCourse": LearnCourse(course, m["sections"] as System.Collections.ArrayList); break;
@@ -508,6 +509,7 @@ partial class HitStudent : Form
                 var ignored3 = PollStatus(true);
                 break;
             case "setupClaude": SetupClaude(); break;
+            case "cancelClaudeLogin": CancelClaudeLogin(); break;
             case "setupGemini": SetupGemini(); break;
             case "loginGemini": ConnectBrain("gemini"); break;
             case "geminiCode": GeminiCode(Str(m, "code")); break;

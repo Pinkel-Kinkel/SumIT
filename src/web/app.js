@@ -485,11 +485,17 @@ function renderBanners() {
     const later = h('<button class="small ghost">לא עכשיו</button>'); later.onclick = () => { S.dismissedUpdate = S.update.version; renderBanners(); }; notice.append(later); b.append(notice);
   }
   if (S.ai && !S.ai.ready && !S.ai.setup) b.append(bannerEl('חבר את המנוע החכם כדי לסכם שיעורים ולשאול שאלות', 'חבר עכשיו', () => openWizard(3), 'warn'));
+  // Shown on the course page too: that is where the work stops when the sign-in expires.
+  const inCourse = $('courseBanners'); inCourse.innerHTML = '';
+  if (S.ai && S.ai.claude && S.ai.claude.expired && !S.ai.setup) [b, inCourse].forEach(at =>
+    at.append(bannerEl('ההתחברות ל-Claude פגה' + (S.ai.ready ? '. בינתיים ממשיכים עם ' + esc(aiName()) : ''), 'התחבר מחדש', reconnectClaude, 'warn')));
+  else if (S.ai && S.ai.setup === 'login-claude') inCourse.append(bannerEl('מחכה שתאשר בדפדפן את ההתחברות ל-Claude', 'ביטול', () => send({ type: 'cancelClaudeLogin' })));
   if (syncTotal() > 0) b.append(bannerEl(`חברים שיתפו איתך ${syncTotal()} סיכומים לקורסים שלך`, 'לקורסים', () => show('courses')));
   if (S.moodle === 'login' && !(S.courses && S.courses.length)) b.append(bannerEl('צריך להתחבר ל-Moodle כדי לראות את הקורסים', 'התחבר', connectMoodle, 'warn'));
   // 'login' means the Moodle sign-in is missing or expired (e.g. a new computer); a silent retry can't fix that, so offer the sign-in.
   else if (S.moodle === 'login' || S.moodle === 'error') b.append(bannerEl('צריך להתחבר שוב ל-Moodle. הקורסים והחומר שכבר הורדת פתוחים כרגיל', 'התחבר', connectMoodle));
 }
+function reconnectClaude() { send({ type: 'setupClaude' }); toast('נפתח דפדפן במחשב. אשר שם את ההתחברות ל-Claude.', { ms: 9000 }); }
 function bannerEl(text, action, fn, cls = '') {
   const el = h(`<div class="banner ${cls}"><span data-ic="${cls ? 'alert' : 'sparkles'}"></span><span class="grow">${text}</span><button class="small">${esc(action)}</button></div>`);
   el.querySelector('button').onclick = fn;
@@ -551,7 +557,7 @@ function providerCard(kind) {
   const busy = a.setup && ((kind === 'claude' && a.setup.includes('claude')) || (kind === 'gemini' && /gemini|node/.test(a.setup)));
   let state, act = '';
   if (kind === 'claude') {
-    if (busy) state = `<span class="spinner"></span>${setupText(a.setup)}`;
+    if (busy) { state = `<span class="spinner"></span>${setupText(a.setup)}`; if (a.setup === 'login-claude') act = '<button class="ghost small" data-act="cancelClaudeLogin">ביטול</button>'; }
     else if (c.loggedIn) state = `<span class="chip ok"><span data-ic="check"></span>מחובר</span><span class="muted ltr">${esc(c.email || '')}</span>`;
     else if (c.installed) { state = '<span class="chip warn">מותקן, לא מחובר</span>'; act = '<button class="primary small" data-act="setupClaude">התחבר לחשבון Claude</button>'; }
     else { state = '<span class="chip">לא מותקן</span>'; act = '<button class="primary small" data-act="setupClaude">התקן והתחבר</button>'; }
@@ -576,6 +582,7 @@ function providerCard(kind) {
       e.stopPropagation();
       const actn = t.dataset.act;
       if (actn === 'setupClaude') { send({ type: 'setProvider', provider: 'claude' }); send({ type: 'setupClaude' }); toast('מתחבר ל-Claude. אם נפתח דפדפן, אשר שם את ההתחברות.'); }
+      if (actn === 'cancelClaudeLogin') send({ type: 'cancelClaudeLogin' });
       if (actn === 'setupGemini') { send({ type: 'setProvider', provider: 'gemini' }); send({ type: 'setupGemini' }); }
       if (actn === 'getKey') send({ type: 'openGeminiKeyPage' });
       if (actn === 'loginGemini') { send({ type: 'setProvider', provider: 'gemini' }); send({ type: 'loginGemini' }); toast('ההתחברות ל-Gemini לוקחת קצת זמן. אשר בחלון שנפתח והאפליקציה תמשיך לבד.'); }
@@ -1679,6 +1686,38 @@ function renderExams() {
   add('sparkles', busy ? 'עובד על זה...' : (L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'), 'primary', () => { S.examBusy = true; send({ type: 'examPrep', course: S.course.name }); renderExams(); }, busy || !L.exams);
   if (L.examPrep) add('book', 'דף ההכנה למבחן', 'primary', () => openViewer(L.examPrep, 'הכנה למבחן · ' + S.course.name, '', null));
   if (L.lecturerProfile) add('user', 'פרופיל המרצה', '', () => send({ type: 'openPath', path: L.lecturerProfile }));
+  p.append(pastRecordingsCard());
+  icons(p); renderPastJobs();
+}
+
+// Recordings of the course from previous years: only their transcripts are downloaded, and the exam page learns from them.
+const zoomLinks = text => [...new Map((String(text || '').match(/https:\/\/[^\s"'<>`]+/g) || []).filter(u => /^https:\/\/([\w-]+\.)*zoom\.us\/rec\//i.test(u)).map(u => [u.split('?')[0], u])).values()];
+function pastRecordingsCard() {
+  const L = S.local || {}, have = L.pastRecordings || [], course = S.course.name;
+  S.pastLinks = S.pastLinks || {};
+  const c = h(`<div class="card pad-lg" id="pastRecs" style="margin-top:14px"><h2>הקלטות משנים קודמות</h2>
+    <p class="muted" style="margin:6px 0 12px">אין הקלטות מהשנה? הדבק כאן את כל קישורי ה-Zoom יחד. יורדים רק התמלולים, בלי הווידאו, ודף ההכנה ילמד מהם את החומר. אחרי שהם ירדו, לחץ "${L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'}".</p>
+    <textarea class="ltr" rows="4" style="width:100%;max-height:none;resize:vertical" aria-label="קישורי הקלטות Zoom" placeholder="https://...zoom.us/rec/share/..."></textarea>
+    <div class="row wrap" style="margin-top:10px"><button class="primary" data-go><span data-ic="download"></span><span data-label></span></button><span class="chip ${have.length ? 'ok' : ''}">${have.length === 1 ? 'תמלול אחד שמור' : have.length + ' תמלולים שמורים'}</span></div>
+    <ul class="files" data-jobs style="margin-top:10px"></ul></div>`);
+  const box = c.querySelector('textarea'), go = c.querySelector('[data-go]');
+  box.value = S.pastLinks[course] || '';
+  const paint = () => { const n = zoomLinks(box.value).length; go.disabled = !n; c.querySelector('[data-label]').textContent = n > 1 ? `הורד ${n} תמלולים` : 'הורד תמלולים'; };
+  box.oninput = () => { S.pastLinks[course] = box.value; paint(); };
+  go.onclick = () => { send({ type: 'addPastRecordings', course, text: zoomLinks(box.value).join('\n') }); box.value = S.pastLinks[course] = ''; paint(); };
+  paint();
+  return c;
+}
+function renderPastJobs() {
+  const list = document.querySelector('#pastRecs [data-jobs]'); if (!list || !S.course) return;
+  list.innerHTML = '';
+  [...S.jobs.values()].filter(j => j.past && j.course === S.course.name && j.state !== 'done').forEach(j => {
+    const li = h('<li><span class="nm" dir="auto"></span><span class="kind" dir="auto"></span></li>');
+    li.querySelector('.nm').textContent = j.name; li.querySelector('.kind').textContent = j.status;
+    if (j.state === 'failed') { const b = h('<button class="small ghost">נסה שוב</button>'); b.onclick = () => send({ type: 'retry', id: j.id }); li.append(b);
+      const x = h(`<button class="small icon ghost" aria-label="הסר" title="הסר">${IC.x}</button>`); x.onclick = () => { send({ type: 'remove', id: j.id }); S.jobs.delete(j.id); renderPastJobs(); }; li.append(x); }
+    list.append(li);
+  });
 }
 
 // Notability's own site inside the app: sign in once, open a note, and "Export as PDF" saves it into this course.
@@ -1796,7 +1835,7 @@ $('chatBack').onclick = () => setChatScope('course');
 const jobIcons = { queued: 'clock', running: 'spin', done: 'check', failed: 'alert' };
 function renderJob(j) {
   S.jobs.set(j.id, j);
-  if (j.course && S.course && S.course.name === j.course) refreshSection(j.num);
+  if (j.course && S.course && S.course.name === j.course) { if (j.past) renderPastJobs(); else refreshSection(j.num); }
   let el = document.querySelector(`.job[data-id="${j.id}"]`);
   if (!el) {
     el = h(`<li class="job" data-id="${j.id}"><div class="job-top"><div class="badge-ic"></div><div class="job-main"><div class="job-name" dir="auto"></div><div class="job-status" dir="auto"></div></div><div class="job-buttons"></div></div>
@@ -1816,7 +1855,7 @@ function renderJob(j) {
   if (j.hasTranscript) btn(IC.file + 'תמלול', () => send({ type: 'openFile', id: j.id, which: 'transcript' }), 'small pc-only');
   if (j.hasVideo || j.hasTranscript) btn(IC.folder, () => send({ type: 'showFile', id: j.id }), 'small icon pc-only');
   if (j.state === 'failed') btn(IC.refresh + 'נסה שוב', () => send({ type: 'retry', id: j.id }));
-  if (j.state === 'done' || j.state === 'failed') btn(IC.x, () => { send({ type: 'remove', id: j.id }); el.remove(); S.jobs.delete(j.id); refreshJobs(); }, 'small icon ghost');
+  if (j.state === 'done' || j.state === 'failed') btn(IC.x, () => { send({ type: 'remove', id: j.id }); el.remove(); S.jobs.delete(j.id); refreshJobs(); renderPastJobs(); }, 'small icon ghost');
   S.jobs.set(j.id, j);
   refreshJobs();
 }
@@ -1831,7 +1870,7 @@ function refreshJobs() {
 // The recording that is downloading for a lesson right now, if any.
 function lessonJob(num) {
   if (!S.course) return null;
-  return [...S.jobs.values()].reverse().find(j => j.course === S.course.name && j.num === num && (j.state === 'running' || j.state === 'queued' || j.state === 'failed')) || null;
+  return [...S.jobs.values()].reverse().find(j => !j.past && j.course === S.course.name && j.num === num && (j.state === 'running' || j.state === 'queued' || j.state === 'failed')) || null;
 }
 function jobLog(id, line) {
   const pre = document.querySelector(`.job[data-id="${id}"] pre`); if (!pre) return;
@@ -2372,7 +2411,7 @@ function onMessage(m) {
         // Plain steps while it works; at the end just "ready" - the AI's own notes aren't for the student.
         if (log && m.busy) { log.innerHTML = '<div class="phase now">מתחיל...</div>'; log.classList.add('show'); }
         if (log && !m.busy) { log.querySelectorAll('.phase').forEach(p => p.classList.remove('now')); log.append(h(`<div class="phase ${m.error ? 'bad' : 'done'}">${m.error ? 'לא הצליח. אפשר לנסות שוב.' : 'מוכן ✓'}</div>`)); }
-      } else if (!m.busy && !m.error) toast(parts[0] === 'info' ? 'המידע על הקורס מוכן' : 'ההכנה למבחן מוכנה');
+      } else if (!m.busy && !m.error && parts[0] !== 'past') toast(parts[0] === 'info' ? 'המידע על הקורס מוכן' : 'ההכנה למבחן מוכנה');
       restoreCourseRuntime(); if (S.tab === 'info') renderInfo(); if (S.tab === 'exams') renderExams();
       break;
     }
