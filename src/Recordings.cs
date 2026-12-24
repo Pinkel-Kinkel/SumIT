@@ -251,6 +251,8 @@ partial class HitStudent
         var clock = Stopwatch.StartNew();
         var lastProbe = TimeSpan.Zero;
         bool shown = false;
+        string lastSrc = "";
+        TimeSpan pageSince = TimeSpan.Zero, pressedAt = TimeSpan.MinValue;
         while (!playInfoTcs.Task.IsCompleted)
         {
             await Task.Delay(400);
@@ -282,7 +284,26 @@ partial class HitStudent
                     break;
                 }
             }
-            if (!shown && ((!onRecording && clock.Elapsed.TotalSeconds > 2) || clock.Elapsed.TotalSeconds > 40))
+            if (src != lastSrc) { lastSrc = src; pageSince = clock.Elapsed; }
+            string step = "wait";
+            if (!shown && !onRecording && src.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                bool hitPage = IsSignInUrl(src) && new Uri(src).Host.EndsWith(".hit.ac.il", StringComparison.OrdinalIgnoreCase);
+                var p = hitPage ? await ProbeLoginPage(zoom) : new Dictionary<string, object>();
+                step = SignInStep(hitPage, (clock.Elapsed - pageSince).TotalSeconds, Bool(p, "form"), Bool(p, "filled") && Bool(p, "user") && Bool(p, "button"),
+                    Str(p, "error").Length > 0, AutoLoginAllowed(), pressedAt == TimeSpan.MinValue ? -1 : (clock.Elapsed - pressedAt).TotalSeconds);
+                if (step == "press")
+                {
+                    pressedAt = clock.Elapsed;
+                    Update(job, "running", "נכנס ל-HIT...", -1);
+                    try { await CdpClick(zoom.CoreWebView2, Convert.ToDouble(p["x"], CultureInfo.InvariantCulture), Convert.ToDouble(p["y"], CultureInfo.InvariantCulture)); } catch { }
+                }
+                // A wrong password, or a code by SMS: no more automatic presses, so the student is not flooded with codes.
+                if (step == "failed") autoLoginBlocked = true;
+                if (step == "code") { settings["autoLoginPausedUntil"] = DateTime.UtcNow.AddHours(12).ToString("o", CultureInfo.InvariantCulture); SaveSettings(); }
+                if (step != "wait") Diagnostic("zoomLogin", "", step);
+            }
+            if (!shown && (step == "show" || step == "failed" || step == "code" || (clock.Elapsed.TotalSeconds > 40 && (clock.Elapsed - pageSince).TotalSeconds > 12)))
             {
                 shown = true;
                 zoomPanel.BringToFront();

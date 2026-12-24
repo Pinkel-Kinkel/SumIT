@@ -41,6 +41,12 @@ public static class QaRegressions {
     var links = (IList)Call("ZoomLinksIn", "```\nhttps://hit-ac-il.zoom.us/rec/share/AAA.b1?from=hub\n```\nhttps://hit-ac-il.zoom.us/rec/share/AAA.b1 https://hit-ac-il.zoom.us/rec/share/CCC.d2?pwd=x1, https://evil.example/rec/share/z https://hit-ac-il.zoom.us/j/123");
     Is("pasted Zoom links", links.Count, 2);
     Is("passcode is kept", links[1], "https://hit-ac-il.zoom.us/rec/share/CCC.d2?pwd=x1");
+    Is("a redirect through HIT does not open the window", Call("SignInStep", false, 3.0, false, false, false, true, -1.0), "wait");
+    Is("a filled HIT sign-in is pressed", Call("SignInStep", true, 2.0, true, true, false, true, -1.0), "press");
+    Is("not pressed twice", Call("SignInStep", true, 2.0, true, true, false, true, 4.0), "wait");
+    Is("not pressed after a code was asked", Call("SignInStep", true, 6.0, true, true, false, false, -1.0), "show");
+    Is("an empty form is shown to the student", Call("SignInStep", true, 6.0, true, false, false, true, -1.0), "show");
+    Is("a code step after the press", Call("SignInStep", true, 9.0, false, false, false, true, 11.0), "code");
     return "PASS: " + n + " QA regression checks";
   }
 }

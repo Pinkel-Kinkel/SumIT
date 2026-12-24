@@ -1699,7 +1699,7 @@ function pastRecordingsCard() {
     <p class="muted" style="margin:6px 0 12px">אין הקלטות מהשנה? הדבק כאן את כל קישורי ה-Zoom יחד. יורדים רק התמלולים, בלי הווידאו, ודף ההכנה ילמד מהם את החומר. אחרי שהם ירדו, לחץ "${L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'}".</p>
     <textarea class="ltr" rows="4" style="width:100%;max-height:none;resize:vertical" aria-label="קישורי הקלטות Zoom" placeholder="https://...zoom.us/rec/share/..."></textarea>
     <div class="row wrap" style="margin-top:10px"><button class="primary" data-go><span data-ic="download"></span><span data-label></span></button><span class="chip ${have.length ? 'ok' : ''}">${have.length === 1 ? 'תמלול אחד שמור' : have.length + ' תמלולים שמורים'}</span></div>
-    <ul class="files" data-jobs style="margin-top:10px"></ul></div>`);
+    <ul class="past-jobs" data-jobs></ul></div>`);
   const box = c.querySelector('textarea'), go = c.querySelector('[data-go]');
   box.value = S.pastLinks[course] || '';
   const paint = () => { const n = zoomLinks(box.value).length; go.disabled = !n; c.querySelector('[data-label]').textContent = n > 1 ? `הורד ${n} תמלולים` : 'הורד תמלולים'; };
@@ -1712,7 +1712,7 @@ function renderPastJobs() {
   const list = document.querySelector('#pastRecs [data-jobs]'); if (!list || !S.course) return;
   list.innerHTML = '';
   [...S.jobs.values()].filter(j => j.past && j.course === S.course.name && j.state !== 'done').forEach(j => {
-    const li = h('<li><span class="nm" dir="auto"></span><span class="kind" dir="auto"></span></li>');
+    const li = h(`<li class="${j.state}"><span class="st">${j.state === 'running' ? '<span class="spinner"></span>' : IC[jobIcons[j.state]] || ''}</span><b class="nm" dir="auto"></b><span class="kind" dir="auto"></span></li>`);
     li.querySelector('.nm').textContent = j.name; li.querySelector('.kind').textContent = j.status;
     if (j.state === 'failed') { const b = h('<button class="small ghost">נסה שוב</button>'); b.onclick = () => send({ type: 'retry', id: j.id }); li.append(b);
       const x = h(`<button class="small icon ghost" aria-label="הסר" title="הסר">${IC.x}</button>`); x.onclick = () => { send({ type: 'remove', id: j.id }); S.jobs.delete(j.id); renderPastJobs(); }; li.append(x); }

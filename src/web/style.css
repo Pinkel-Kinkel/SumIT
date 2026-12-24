@@ -2167,3 +2167,14 @@ html.remote .set-nav a { padding: 8px 14px; }
 #remoteLogin .rl-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.7}
 #remoteLogin .rl-bar,#remoteLogin .rl-keys{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #remoteLogin .rl-bar input{flex:1;min-width:0}
+
+/* Transcripts of previous years' recordings that are downloading */
+.past-jobs { list-style: none; margin: 14px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.past-jobs:empty { display: none; }
+.past-jobs li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; }
+.past-jobs li + li { border-top: 1px solid var(--border); }
+.past-jobs .st { display: inline-flex; flex: none; width: 18px; justify-content: center; color: var(--muted); }
+.past-jobs .st svg { width: 16px; height: 16px; }
+.past-jobs .nm { flex: none; }
+.past-jobs .kind { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; }
+.past-jobs li.running { background: var(--accent-soft); }

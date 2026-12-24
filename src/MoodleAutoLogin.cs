@@ -43,14 +43,32 @@ partial class HitStudent
         await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\"," + xy + ",\"button\":\"left\",\"clickCount\":1}");
     }
 
-    async Task<Dictionary<string, object>> ProbeLoginPage()
+    async Task<Dictionary<string, object>> ProbeLoginPage(Microsoft.Web.WebView2.WinForms.WebView2 view = null)
     {
         try
         {
-            string raw = await moodle.CoreWebView2.ExecuteScriptAsync(AutoLoginProbeScript);
+            string raw = await (view ?? moodle).CoreWebView2.ExecuteScriptAsync(AutoLoginProbeScript);
             return new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(raw) ?? new Dictionary<string, object>();
         }
         catch { return new Dictionary<string, object>(); }
+    }
+
+    bool AutoLoginAllowed()
+    {
+        DateTime pausedUntil;
+        return !autoLoginBlocked && !(DateTime.TryParse(Str(settings, "autoLoginPausedUntil"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out pausedUntil) && DateTime.UtcNow < pausedUntil);
+    }
+
+    // What to do while a Zoom recording is not open yet. HIT can ask for its sign-in before every recording: when the
+    // browser has filled the saved password SumIT presses the button (once for a recording), and the window is shown
+    // only when the page really waits for the student. settled = seconds on this page; pressed = seconds since the press, or -1.
+    internal static string SignInStep(bool hitPage, double settled, bool form, bool filled, bool error, bool allowed, double pressed)
+    {
+        if (!hitPage) return settled > 12 ? "show" : "wait";                 // passing through a redirect
+        if (pressed >= 0) return pressed < 10 ? "wait" : error || form ? "failed" : "code";
+        if (settled < 1.5) return "wait";
+        if (form && filled && !error && allowed) return "press";
+        return settled > 5 ? "show" : "wait";                                  // the password is filled a moment after loading
     }
 
     // Called by the heartbeat (which holds moodleLock) when Moodle shows its sign-in page. True when signed in again.
