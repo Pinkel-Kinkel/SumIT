@@ -56,6 +56,9 @@ partial class HitStudent
                 // The summary opens inside the app...
                 ShowFile(new Dictionary<string, object> { { "path", page }, { "x", 0 }, { "y", 0 }, { "w", 800 }, { "h", 600 }, { "vw", 1240 } });
                 for (int i = 0; i < 40 && !(site.Source != null && Uri.UnescapeDataString(site.Source.AbsolutePath).EndsWith(SummaryHtmlName)); i++) await Task.Delay(250);
+                // ...and a background Moodle sign-in that ends does not cover it.
+                moodlePanel.BringToFront(); RestoreUiFront();
+                check("An open summary stays in front after a background sign-in", sitePanel.Visible && Controls.GetChildIndex(sitePanel) == 0, "visible=" + sitePanel.Visible + " index=" + Controls.GetChildIndex(sitePanel));
                 check("The summary opens inside the app", site.Source != null && Uri.UnescapeDataString(site.Source.AbsolutePath).EndsWith(SummaryHtmlName), site.Source == null ? "null" : site.Source.ToString());
                 // ...and "save as PDF" from a site prints the page straight into the lecture the student is working on.
                 await Task.Delay(1500);

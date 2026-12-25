@@ -221,6 +221,8 @@ partial class HitStudent
     }
 
     // The app's page comes forward again, and the summary or site the student has open stays on top of it.
+    // Always this one, never ui.BringToFront() alone: Moodle signs in again in the background while a summary is being read,
+    // and the page would cover the summary, leaving only the loading circle.
     void RestoreUiFront()
     {
         ui.BringToFront();

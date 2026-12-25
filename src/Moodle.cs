@@ -125,7 +125,7 @@ partial class HitStudent
             finally { moodleLock.Release(); }
             LoadHome();
         }
-        catch (Exception ex) { ui.BringToFront(); SendMoodle("error", ex.Message); }
+        catch (Exception ex) { RestoreUiFront(); SendMoodle("error", ex.Message); }
     }
 
     // interactive=false never shows the sign-in page; it only reports whether a sign-in is needed.
@@ -164,7 +164,7 @@ partial class HitStudent
             }
             if (clock.Elapsed.TotalMinutes > 10) throw new Exception("פג הזמן להתחברות");
         }
-        ui.BringToFront();
+        RestoreUiFront();
         SendMoodle("ready", "");
     }
 
@@ -549,7 +549,7 @@ return out;";
             foreach (var c in lastCourses) c["local"] = CourseLocal(Str(c, "name"));
             Send(new { type = "courses", data = lastCourses });
         }
-        catch (Exception ex) { ui.BringToFront(); SendMoodle("error", ex.Message); }
+        catch (Exception ex) { RestoreUiFront(); SendMoodle("error", ex.Message); }
     }
 
     async void LoadHome()
@@ -578,7 +578,7 @@ return out;";
             Send(new { type = "home", events = home["events"], name = name });
             if (!coursesFresh) LoadCourses(fail != null);
         }
-        catch (Exception ex) { ui.BringToFront(); SendMoodle("error", ex.Message); }
+        catch (Exception ex) { RestoreUiFront(); SendMoodle("error", ex.Message); }
     }
 
     async void OpenCourse(int id, string name)
@@ -643,7 +643,7 @@ return out;";
                 notability = NotabilityInfo(name)
             });
         }
-        catch (Exception ex) { ui.BringToFront(); Send(new { type = "courseError", id = id, message = ex.Message }); }
+        catch (Exception ex) { RestoreUiFront(); Send(new { type = "courseError", id = id, message = ex.Message }); }
     }
 
     // ---------- Course folders ----------
@@ -1025,7 +1025,7 @@ return out;";
         }
         catch (Exception ex)
         {
-            ui.BringToFront();
+            RestoreUiFront();
             SectionStatus(course, num, ex.Message, false, true);
         }
         finally

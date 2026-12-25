@@ -16,6 +16,8 @@ partial class HitStudent
             string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "regression-" + Guid.NewGuid().ToString("N"));
             app.settings["studyRoot"] = root;
             Action<string, bool> check = (label, ok) => { if (!ok) throw new Exception(label); Console.WriteLine("PASS: " + label); };
+            string srcDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "src");
+            check("only two places bring the main page forward, so an open summary is never covered", Directory.GetFiles(srcDir, "*.cs").Sum(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"\bui\.BringToFront\(\);").Count) == 2);
             check("updates default to consent", !app.Option("autoUpdate"));
             string lean=SemanticSummaryContext("<style>CSS</style><h2 id='end'>TITLE</h2><svg aria-label='curve'><path d='"+new string('1',20000)+"'/><text>k=2</text></svg><img src='data:image/png;base64,SECRET' alt='domain'><details><p>ANSWER $x^2$</p></details>");
             check("semantic context preserves hidden math and figure labels without geometry or image bytes",lean.Contains("ANSWER $x^2$")&&lean.Contains("curve")&&lean.Contains("k=2")&&lean.Contains("domain")&&lean.Contains("#end")&&!lean.Contains("SECRET")&&lean.Length<300);

@@ -2512,6 +2512,7 @@ function onMessage(m) {
       break;
     }
     case 'academicCalendar': S.academic = m.data; if (S.view === 'course') renderLectures(); break;
+    case 'viewFailed': toast(m.text, { error: true }); if (!isRemote() && S.viewer && S.viewer.path === m.path && S.view === 'sites') { S.viewer = null; show(S.course ? 'course' : 'courses'); } break;
     case 'siteNav': followSummaryNavigation(m.url); { const onPortal = (instTechnion() ? /cheesefork\.cf/i : /webrashim\.hit\.ac\.il/i).test(m.url || ''); if (document.getElementById('portalHint').hidden === onPortal) { $('portalHint').hidden = !onPortal; requestAnimationFrame(() => placeSite(false)); } } { const oneFile = /\/pluginfile\.php\//i.test(m.url || ''); $('siteGetAllText').textContent = oneFile ? 'הורד את הקובץ לכאן' : 'הורד את כל הקבצים כאן'; $('siteGetAll').title = oneFile ? 'מוריד את הקובץ הפתוח אל הקורס והתיקייה שנבחרו' : 'מוריד את כל הקבצים שבתיקייה או בדף הפתוח (Moodle או CS24) אל הקורס והתיקייה שנבחרו'; } $('siteUrl').textContent = m.url || ''; $('siteBack').disabled = !m.canBack; $('siteForward').disabled = !m.canForward; break;
     case 'timetable': S.timetable = m.data; renderTimetable(); if (S.view === 'home') renderHome(); if (S.view === 'course' && S.course) renderCourseHeader(); break;
     case 'prepStatus':

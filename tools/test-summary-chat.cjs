@@ -9,6 +9,11 @@ const fs=require('fs');const assert=require('assert/strict');
   await page.goto(pathToFileURL(path.join(__dirname,'../src/web/ui.html')).href+'?demo=1');
   await page.waitForFunction(()=>typeof S!=='undefined'&&S.courses&&S.ready.settings);
   await page.evaluate(()=>{window.sent=[];host.postMessage=m=>sent.push(m);$('splash').remove();$('wizard').hidden=true;S.course=S.courses[0];openViewer('C:\\course\\one.html','הרצאה 1','',1);});
+  // A page that cannot open says why and returns to the course; a late message about another page changes nothing.
+  await page.evaluate(()=>onMessage({type:'viewFailed',path:'C:\\other.html',text:'x'}));assert.equal(await page.evaluate(()=>S.view),'sites');
+  await page.evaluate(()=>onMessage({type:'viewFailed',path:'C:\\course\\one.html',text:'הקובץ לא נמצא במחשב'}));
+  assert.equal(await page.evaluate(()=>S.view+'|'+S.viewer),'course|null');assert.match(await page.locator('body').innerText(),/הקובץ לא נמצא במחשב/);
+  await page.evaluate(()=>openViewer('C:\\course\\one.html','הרצאה 1','',1));
   const before=await page.locator('#siteHost').boundingBox();
   await page.locator('#viewerChat').click();
   assert.equal(await page.evaluate(()=>S.view),'sites');assert.equal(await page.locator('#summaryChat').isVisible(),true);

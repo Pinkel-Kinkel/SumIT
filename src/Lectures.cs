@@ -416,15 +416,20 @@ return out.length?'השיעורים לפי מיקומם במערכת (יום ו�
         return path;
     }
 
+    // Back to the course with the reason, instead of a loading circle that never ends.
+    void ViewFailed(string path, string text) { Send(new { type = "viewFailed", path = path, text = text }); }
+
     // A lecture summary (or any page of the course) shown inside the app, in the place where the sites appear.
     void ShowFile(Dictionary<string, object> m)
     {
         string path = Str(m, "path");
         if (path.Length == 0) return;
         string full = Path.GetFullPath(path), ext = Path.GetExtension(full).ToLowerInvariant();
-        if (!(IsInside(full, StudyRoot) || IsInside(full, AppRoot)) || !File.Exists(full) || (ext != ".html" && ext != ".pdf")) return;
-        if (ext == ".html" && SummaryBeingWritten(full)) { Toast("הסיכום הזה נכתב עכשיו. אפשר לפתוח אותו כשהוא יסתיים", false); return; }
-        if (ext == ".html") PrepareStudyPage(full);
+        if (!(IsInside(full, StudyRoot) || IsInside(full, AppRoot)) || (ext != ".html" && ext != ".pdf")) { ViewFailed(path, "אי אפשר לפתוח את הקובץ הזה בתוך SumIT"); return; }
+        if (!File.Exists(full)) { ViewFailed(path, "הקובץ לא נמצא במחשב. אם הוא ב-OneDrive, חכה שהסנכרון יסתיים ונסה שוב"); return; }
+        if (ext == ".html" && SummaryBeingWritten(full)) { ViewFailed(path, "הסיכום הזה נכתב עכשיו. אפשר לפתוח אותו כשהוא יסתיים"); return; }
+        // A page that cannot be refreshed now (OneDrive or another program holds it) still opens as it is.
+        if (ext == ".html") { try { PrepareStudyPage(full); } catch (Exception ex) { Diagnostic("prepare-page", "", FailureKind(ex.Message)); } }
         CloseSitePopup();   // the portal's window lies over the page and would hide the summary
         PlaceSite(m);
         site.CoreWebView2.Navigate(new Uri(full).AbsoluteUri);
