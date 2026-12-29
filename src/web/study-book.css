@@ -321,9 +321,14 @@ kbd{display:inline-block;min-width:1.6em;padding:1px 7px;margin:0 1px;border-rad
   .pagenav button{white-space:normal}
   img,video,canvas,iframe,object{max-width:100%;height:auto}
   svg{max-width:100%}
+  .katex svg{max-width:none} /* the arrow over a vector sits in a box of no width */
   table{display:block;max-width:100%;overflow-x:auto}
   pre{white-space:pre-wrap}
   .katex-display{max-width:100%;overflow-x:auto;overflow-y:hidden}
+  /* A formula of its own is never wider than the text around it; a long one continues on the next line (class from study-math.js). */
+  span.sumit-math:has(.katex-display){display:block;max-width:100%}
+  .katex-display.lines>.katex{white-space:normal;text-align:left;line-height:1.9}
+  .katex-display.lines .mathpart{display:inline-block;max-width:100%}
   /* A scrolling box inside a sentence is lifted above the line: an equation stays whole on it, wraps only when longer than the line. */
   span.sumit-math:not(:has(.katex-display)){display:inline-block;overflow:visible;white-space:nowrap}
   span.sumit-math.wrap:not(:has(.katex-display)){display:inline;white-space:normal}
@@ -394,3 +399,5 @@ figure[data-visual="given"]{max-width:520px}
 .sumit-glue{white-space:nowrap}.sumit-glue .sumit-math.wrap{white-space:normal}
 .topic .case .katex-display{margin-block:6px;padding:8px 10px;font-size:.95em}
 .topic .ans .sumit-math:has(.katex-display){display:block}.topic .ans .katex-display{margin-block:8px;border:0!important;background:none!important;padding:4px 0}
+/* A formula of its own never shares a line with the words before it. */
+.topic li>.sumit-math:has(.katex-display),.topic li>.sumit-glue:has(.katex-display){display:block}

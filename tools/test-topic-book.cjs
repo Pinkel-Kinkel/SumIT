@@ -6,7 +6,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{pat
  fs.mkdirSync(math,{recursive:true});fs.cpSync(path.join(root,'src/web/vendor/katex'),math,{recursive:true});
  for(const f of ['study-book.js','study-book.css','study-math.js','study-diagrams.js'])fs.copyFileSync(path.join(root,'src/web',f),path.join(math,f));
  const topic=fs.readFileSync(path.join(root,'engine/templates/exam_topic.html'),'utf8').replace(/<!--[\s\S]*?-->/g,'');
- const second=`<section class="topic" id="t-b" data-part="חלק ב" data-tab="נושא ב"><h2>נושא ב</h2><p id="range">מועדים (2019 עד 2025) ונקודה P (3, 4)</p><div style="height:1500px"></div><a id="to-q" href="#t-exact-q1">לשאלה</a></section>`;
+ const second=`<section class="topic" id="t-b" data-part="חלק ב" data-tab="נושא ב"><h2>נושא ב</h2><p id="long">$$\\vec F=(x+yz,\\ 2y-xz),\\qquad y=x+1,\\qquad y=x-1,\\qquad x^2y=1,\\qquad x^2y=4$$</p><p id="range">מועדים (2019 עד 2025) ונקודה P (3, 4)</p><div style="height:1500px"></div><a id="to-q" href="#t-exact-q1">לשאלה</a></section>`;
  const first=`<section class="topic" id="start" data-kind="tool" data-part="חלק א" data-tab="התחלה"><h2>התחלה</h2><a id="to-b" href="#t-b">לנושא ב</a></section>`;
  const file=path.join(out,'page.html');
  fs.writeFileSync(file,`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href=".sumit-math/katex.min.css"><link rel="stylesheet" href=".sumit-math/study-book.css"><script defer src=".sumit-math/katex.min.js"></script><script defer src=".sumit-math/study-math.js"></script><script defer src=".sumit-math/study-diagrams.js"></script><script defer src=".sumit-math/study-book.js"></script></head><body><div class="wrap"><header class="top"><h1>הכנה למבחן</h1></header>${first}${topic}${second}</div></body></html>`);
@@ -34,6 +34,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{pat
   assert.equal(await page.locator('.booktabs').isVisible(),false,'on a phone the list of topics is folded');
   await page.locator('.book-controls button').click();await page.locator('.booktabs [data-p="t-b"]').click();
   assert.equal(await visible(),'t-b');assert.equal(await page.locator('.booktabs').isVisible(),false);
+  const long=await page.evaluate(()=>{const d=document.querySelector('#long .katex-display'),r=d.getBoundingClientRect(),parts=[...d.querySelectorAll('.mathpart')].map(e=>e.getBoundingClientRect());return {inside:r.left>=0&&r.right<=innerWidth,whole:parts.length>=4&&parts.every(p=>p.left>=r.left&&p.right<=r.right+2),arrow:d.querySelector('svg').getBoundingClientRect().width};});
+  assert.ok(long.inside&&long.whole,'a long formula continues on the next line on a phone: '+JSON.stringify(long));assert.ok(long.arrow>3,'the arrow over a vector is drawn on a phone');
   await page.locator('.book-controls button').click();await page.locator('.booktabs [data-p="t-exact"]').click();
   await page.evaluate(()=>document.querySelectorAll('#t-exact details').forEach(d=>d.open=true));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no sideways scrolling on a phone');

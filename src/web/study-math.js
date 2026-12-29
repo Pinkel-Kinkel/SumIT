@@ -140,6 +140,22 @@
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
   }
+  // "y=x+1,   y=x-1,   y=4": on a narrow screen every equation moves to the next line as a whole.
+  function keepEquationsWhole(display) {
+    const root=display.querySelector('.katex-html'); if (!root||root.dataset.segments) return; root.dataset.segments='1';
+    const wide=e => e.classList.contains('mspace')&&parseFloat(e.style.marginRight)>=1;
+    let part=null;
+    [...root.children].forEach(base => {
+      if (!base.classList.contains('base')) { part=null; return; }
+      if (!part) { part=document.createElement('span'); part.className='mathpart'; base.before(part); }
+      part.append(base);
+      for (let gap; (gap=[...base.children].find((e,i) => wide(e)&&i<base.children.length-1)); ) {
+        const rest=base.cloneNode(false), strut=base.querySelector(':scope>.strut'); if (strut) rest.append(strut.cloneNode(true));
+        while (gap.nextSibling) rest.append(gap.nextSibling);
+        const next=document.createElement('span'); next.className='mathpart'; part.after(next); next.append(rest); part=next; base=rest;
+      }
+    });
+  }
   // Opening many questions at once (print, "open all") measures the page once, not once per question.
   let widePending=false;
   function markWideMathSoon() {
@@ -149,10 +165,11 @@
   // One unbreakable piece wider than its paragraph on a phone gets its own scrolling box (see study-book.css).
   // Reset everything, then measure everything, then write: mixing them makes the browser lay the page out for every formula.
   function markWideMath() {
-    // A formula a little too long for the screen is drawn smaller, so its end is not cut; a much longer one still scrolls.
+    // A formula a little too long for the screen is drawn smaller. On a phone a much longer one continues on the next line,
+    // at = or +, so its beginning is never cut; only a single piece wider than the screen scrolls.
     const displays=[...document.querySelectorAll('.katex-display')], phone=innerWidth<=760;
-    const inline=phone?[...document.querySelectorAll('span.sumit-math')]:[];
-    displays.forEach(d => { if (d.style.fontSize) d.style.fontSize=''; });
+    const inline=phone?[...document.querySelectorAll('span.sumit-math')].filter(el=>!el.querySelector('.katex-display')):[];
+    displays.forEach(d => { if (d.style.fontSize) d.style.fontSize=''; d.classList.remove('lines'); });
     inline.forEach(el => el.classList.remove('wrap','wide'));
     const sizes=displays.map(d => d.clientWidth ? d.scrollWidth/d.clientWidth : 0);
     const kinds=inline.map(el => {
@@ -163,7 +180,11 @@
       const s=getComputedStyle(box),room=box.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight);
       return widest>room?'wide':Math.max(total,el.offsetWidth)>room?'wrap':'';
     });
-    displays.forEach((d,i) => { if (sizes[i]>1.01) d.style.fontSize=Math.max(.7,.97/sizes[i])+'em'; });
+    displays.forEach((d,i) => {
+      if (sizes[i]<=1.01) return;
+      const lines=phone&&sizes[i]>1.2;
+      d.style.fontSize=(lines?.85:Math.max(.7,.97/sizes[i]))+'em'; if (lines) { keepEquationsWhole(d); d.classList.add('lines'); }
+    });
     inline.forEach((el,i) => { if (kinds[i]) el.classList.add(kinds[i]); });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render);else render();
