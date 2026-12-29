@@ -1061,8 +1061,9 @@ partial class HitStudent
             }
         }
         if (!result.Error) { try { PrepareStudyPage(prepPage); } catch { } }   // the page renders its formulas and opens inside the app
+        bool noPractice = !result.Error && File.Exists(prepPage) && PracticeExamIsEmpty(File.ReadAllText(prepPage));
         SaveExamBuild(course, result.Error ? "failed" : "done", before, recordings, result.Error ? (Stopped(key) ? "נעצר לבקשתך" : result.Text) : "");
-        Send(new { type = "courseStatus", course = course, text = result.Error ? Trunc(result.Text, 160) : "", busy = false, error = result.Error });
+        Send(new { type = "courseStatus", course = course, text = result.Error ? Trunc(result.Text, 160) : noPractice ? "הדף מוכן, אבל מבחן התרגול נשאר בלי שאלות. אפשר לבנות שוב כדי להשלים אותו" : "", busy = false, error = result.Error || noPractice });
         SendCourseLocal(course);
         Notify(result.Error ? null : "ההכנה למבחן מוכנה", course);
     }

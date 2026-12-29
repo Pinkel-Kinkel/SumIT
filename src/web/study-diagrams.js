@@ -33,9 +33,14 @@
     });
     layout();
   }
+  // Opening many questions at once lays the drawings out once, not once per question.
+  let layoutPending=false;
+  function layoutSoon() { if(layoutPending)return; layoutPending=true; requestAnimationFrame(()=>{layoutPending=false;layout();}); }
+  // First ask which drawings are visible, then change them: mixing the two makes the browser lay out the page for every drawing.
   function layout() {
-    document.querySelectorAll('svg.sumit-diagram').forEach(svg=>{
-      if(!svg.getBoundingClientRect().width)return;
+    const visible=[...document.querySelectorAll('svg.sumit-diagram')].filter(svg=>svg.getBoundingClientRect().width);
+    visible.forEach(svg=>{
+      if(!svg.querySelector('.diagram-marker'))return;
       svg.querySelectorAll('.diagram-leader').forEach(el=>el.remove());
       const occupied=[];
       svg.querySelectorAll('.diagram-marker').forEach(text=>{
@@ -52,8 +57,11 @@
         }
         occupied.push(box);
       });
+    });
+    const boxes=visible.map(svg=>{try{return svg.getBBox();}catch(_){return null;}});
+    visible.forEach((svg,i)=>{
       try {
-        const box=svg.getBBox();if(!box.width||!box.height)return;
+        const box=boxes[i];if(!box||!box.width||!box.height)return;
         if(!svg.dataset.originalViewbox)svg.dataset.originalViewbox=svg.getAttribute('viewBox')||`0 0 ${svg.getAttribute('width')||box.width} ${svg.getAttribute('height')||box.height}`;
         const original=svg.dataset.originalViewbox.split(/[ ,]+/).map(Number);if(original.length!==4||!original.every(Number.isFinite))return;
         const left=Math.min(original[0],box.x-18),top=Math.min(original[1],box.y-18);
@@ -65,7 +73,7 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',prepare);else prepare();
   if(document.fonts)document.fonts.ready.then(layout);
-  document.addEventListener('toggle',()=>requestAnimationFrame(layout),true);
-  document.addEventListener('click',()=>requestAnimationFrame(layout));
-  addEventListener('resize',layout);addEventListener('beforeprint',layout);
+  document.addEventListener('toggle',layoutSoon,true);
+  document.addEventListener('click',layoutSoon);
+  addEventListener('resize',layoutSoon);addEventListener('beforeprint',layout);
 })();

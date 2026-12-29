@@ -136,26 +136,35 @@
     isolateLtrRuns();
     glueToMath();
     keepHebrewBlocksRtl();
-    markWideMath(); addEventListener('resize',markWideMath); document.addEventListener('toggle',()=>requestAnimationFrame(markWideMath),true);
+    markWideMath(); addEventListener('resize',markWideMathSoon); document.addEventListener('toggle',markWideMathSoon,true);
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
   }
+  // Opening many questions at once (print, "open all") measures the page once, not once per question.
+  let widePending=false;
+  function markWideMathSoon() {
+    if (widePending) return; widePending=true;
+    requestAnimationFrame(() => { widePending=false; markWideMath(); });
+  }
   // One unbreakable piece wider than its paragraph on a phone gets its own scrolling box (see study-book.css).
+  // Reset everything, then measure everything, then write: mixing them makes the browser lay the page out for every formula.
   function markWideMath() {
     // A formula a little too long for the screen is drawn smaller, so its end is not cut; a much longer one still scrolls.
-    document.querySelectorAll('.katex-display').forEach(d => {
-      if (!d.clientWidth) return;
-      d.style.fontSize = ''; const over = d.scrollWidth / d.clientWidth;
-      if (over > 1.01) d.style.fontSize = Math.max(.7, .97 / over) + 'em';
-    });
-    if (innerWidth > 760) return;
-    document.querySelectorAll('span.sumit-math').forEach(el => {
-      const box=el.parentElement&&el.parentElement.closest('p,li,td,div,section,summary'); if(!box||!box.clientWidth) return;
-      let widest=0; el.querySelectorAll('.katex-html>.base').forEach(b => { widest=Math.max(widest,b.offsetWidth); });
-      if(!widest) return;
+    const displays=[...document.querySelectorAll('.katex-display')], phone=innerWidth<=760;
+    const inline=phone?[...document.querySelectorAll('span.sumit-math')]:[];
+    displays.forEach(d => { if (d.style.fontSize) d.style.fontSize=''; });
+    inline.forEach(el => el.classList.remove('wrap','wide'));
+    const sizes=displays.map(d => d.clientWidth ? d.scrollWidth/d.clientWidth : 0);
+    const kinds=inline.map(el => {
+      const box=el.parentElement&&el.parentElement.closest('p,li,td,div,section,summary'); if(!box||!box.clientWidth) return '';
+      // The formula's own box never reports more than the free room, so its length is the sum of its pieces.
+      let widest=0, total=0; el.querySelectorAll('.katex-html>.base').forEach(b => { widest=Math.max(widest,b.offsetWidth); total+=b.offsetWidth; });
+      if(!widest) return '';
       const s=getComputedStyle(box),room=box.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight);
-      el.classList.remove('wrap','wide'); if(widest>room) el.classList.add('wide'); else if(el.offsetWidth>room) el.classList.add('wrap');
+      return widest>room?'wide':Math.max(total,el.offsetWidth)>room?'wrap':'';
     });
+    displays.forEach((d,i) => { if (sizes[i]>1.01) d.style.fontSize=Math.max(.7,.97/sizes[i])+'em'; });
+    inline.forEach((el,i) => { if (kinds[i]) el.classList.add(kinds[i]); });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render);else render();
 })();

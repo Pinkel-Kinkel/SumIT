@@ -31,6 +31,7 @@ partial class HitStudent
         var issues = new List<string>();
         html = Regex.Replace(html, @"<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?</\1\s*>", "", RegexOptions.IgnoreCase);
         var starts = Regex.Matches(html, @"<section\b[^>]*>", RegexOptions.IgnoreCase).Cast<Match>().Where(m => QuestionHasClass(m.Value, "topic")).ToList();
+        if (PracticeExamIsEmpty(html)) issues.Add("יש כותרת של מבחן תרגול, אבל אין מתחתיה שאלות. כתוב עכשיו את כל השאלות של מבחן התרגול, כל אחת כ-<details class=\"q\"> עם נוסח מלא, רמז ופתרון מלא. אם אי אפשר, מחק את הכותרת ואת ההסבר שלה");
         if (starts.Count < 4) { issues.Add("הדף לא מחולק לנושאים: כל נושא צריך להיות <section class=\"topic\"> משלו, לפי templates/exam_topic.html"); return issues; }
         for (int i = 0; i < starts.Count; i++)
         {
@@ -45,6 +46,22 @@ partial class HitStudent
             if (english.Count > 3) issues.Add("בנושא " + id + " מעורבבות מילים באנגלית בטקסט: " + string.Join(", ", english.Take(5)) + ". כתוב אותן בעברית, או בתוך $...$ אם הן מתמטיקה");
         }
         return issues;
+    }
+
+    // The page promised a practice exam and stopped before writing its questions (an AI that ran out in the middle).
+    internal static bool PracticeExamIsEmpty(string html)
+    {
+        html = Regex.Replace(html, @"<!--[\s\S]*?-->|<(script|style|nav)\b[^>]*>[\s\S]*?</\1\s*>", "", RegexOptions.IgnoreCase);
+        var heads = Regex.Matches(html, @"<h([1-6])\b[^>]*>([\s\S]*?)</h\1\s*>", RegexOptions.IgnoreCase).Cast<Match>().ToList();
+        for (int i = 0; i < heads.Count; i++)
+        {
+            if (!Regex.IsMatch(PlainWords(heads[i].Groups[2].Value), "מבחן\\s+(ל)?תרגול")) continue;
+            int level = int.Parse(heads[i].Groups[1].Value), from = heads[i].Index + heads[i].Length;
+            var next = heads.Skip(i + 1).FirstOrDefault(h => int.Parse(h.Groups[1].Value) <= level);
+            string body = html.Substring(from, (next == null ? html.Length : next.Index) - from);
+            if (!Regex.Matches(body, @"<details\b[^>]*>", RegexOptions.IgnoreCase).Cast<Match>().Any(m => QuestionHasClass(m.Value, "q"))) return true;
+        }
+        return false;
     }
 
     static string OutsideDetails(string html)
