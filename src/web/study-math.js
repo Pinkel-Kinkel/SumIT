@@ -13,6 +13,29 @@
       if ((t.match(/[\u05d0-\u05ea]/g) || []).length >= (t.match(/[A-Za-z]/g) || []).length) el.style.unicodeBidi = 'isolate';
     });
   }
+  // The place of the first bracket without a pair, or -1.
+  function loneBracket(text) {
+    const open = [];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '(') open.push(i);
+      else if (text[i] === ')') { if (!open.length) return i; open.pop(); }
+    }
+    return open.length ? open[0] : -1;
+  }
+  // "ב-$t$." stays together: the Hebrew prefix and the punctuation never move to another line without their formula.
+  function glueToMath() {
+    document.querySelectorAll('span.sumit-math').forEach(el => {
+      if (el.querySelector('.katex-display') || el.closest('.sumit-glue')) return;
+      const before = el.previousSibling, after = el.nextSibling;
+      const pre = before && before.nodeType === 3 ? /(?:^|[\s(])([א-ת]{1,4}[-־])$/.exec(before.nodeValue) : null;
+      const post = after && after.nodeType === 3 ? /^[.,:;?!)]+/.exec(after.nodeValue) : null;
+      if (!pre && !post) return;
+      const glue = document.createElement('span'); glue.className = 'sumit-glue'; el.before(glue);
+      if (pre) { before.nodeValue = before.nodeValue.slice(0, -pre[1].length); glue.append(pre[1]); }
+      glue.append(el);
+      if (post) { after.nodeValue = after.nodeValue.slice(post[0].length); glue.append(post[0]); }
+    });
+  }
   function isolateLtrRuns() {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -22,10 +45,16 @@
       if (!p || p.closest('script,style,pre,code,textarea,svg,.katex,.sumit-math,.sumit-ltr')) continue;
       const value = node.nodeValue; run.lastIndex = 0; let m, last = 0, frag = document.createDocumentFragment(), found = false;
       while ((m = run.exec(value))) {
-        if (!/[(=,+−×÷\/]/.test(m[0]) || !/[0-9]/.test(m[0])) continue;
-        found = true; frag.append(document.createTextNode(value.slice(last, m.index)));
-        const el = document.createElement('span'); el.className = 'sumit-ltr'; el.dir = 'ltr'; el.style.unicodeBidi = 'isolate'; el.textContent = m[0];
-        frag.append(el); last = run.lastIndex;
+        // "(2019 עד 2025)", "שאלה 3 (25 נקודות)": a bracket that closes only later belongs to the Hebrew sentence.
+        // Inside a left-to-right run it would be drawn on the wrong side, so the run stops there and starts again after it.
+        let text = m[0], start = m.index;
+        const lone = loneBracket(text);
+        if (lone === 0) { run.lastIndex = m.index + 1; continue; }
+        if (lone > 0) { text = text.slice(0, lone).replace(/[ ,:]+$/, ''); run.lastIndex = m.index + lone; }
+        if (!/[(=,+−×÷\/]/.test(text) || !/[0-9]/.test(text)) continue;
+        found = true; frag.append(document.createTextNode(value.slice(last, start)));
+        const el = document.createElement('span'); el.className = 'sumit-ltr'; el.dir = 'ltr'; el.style.unicodeBidi = 'isolate'; el.textContent = text;
+        frag.append(el); last = start + text.length;
       }
       if (found) { frag.append(document.createTextNode(value.slice(last))); node.replaceWith(frag); }
     }
@@ -105,9 +134,28 @@
       if(found){frag.append(document.createTextNode(value.slice(last)));node.replaceWith(frag);}
     }
     isolateLtrRuns();
+    glueToMath();
     keepHebrewBlocksRtl();
+    markWideMath(); addEventListener('resize',markWideMath); document.addEventListener('toggle',()=>requestAnimationFrame(markWideMath),true);
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
+  }
+  // One unbreakable piece wider than its paragraph on a phone gets its own scrolling box (see study-book.css).
+  function markWideMath() {
+    // A formula a little too long for the screen is drawn smaller, so its end is not cut; a much longer one still scrolls.
+    document.querySelectorAll('.katex-display').forEach(d => {
+      if (!d.clientWidth) return;
+      d.style.fontSize = ''; const over = d.scrollWidth / d.clientWidth;
+      if (over > 1.01) d.style.fontSize = Math.max(.7, .97 / over) + 'em';
+    });
+    if (innerWidth > 760) return;
+    document.querySelectorAll('span.sumit-math').forEach(el => {
+      const box=el.parentElement&&el.parentElement.closest('p,li,td,div,section,summary'); if(!box||!box.clientWidth) return;
+      let widest=0; el.querySelectorAll('.katex-html>.base').forEach(b => { widest=Math.max(widest,b.offsetWidth); });
+      if(!widest) return;
+      const s=getComputedStyle(box),room=box.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight);
+      el.classList.remove('wrap','wide'); if(widest>room) el.classList.add('wide'); else if(el.offsetWidth>room) el.classList.add('wrap');
+    });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render);else render();
 })();

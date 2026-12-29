@@ -27,6 +27,18 @@ class StudyPolicyTests
         Check(HitStudent.MissingStatementFigures(shared).Single() == "c (ציור 8-2)" && shared.Contains("id='tip-c1-b'") && shared.Contains("url(#tip-c1-b)") && shared.Contains("id='tip'"), "subparts receive the shared figure with their own ids");
         Check(HitStudent.ShareStatementFigures(shared) == shared && HitStudent.MissingQuestionStatements(shared).Count == 0, "sharing figures is stable and keeps the cards valid");
         Check(HitStudent.ShareStatementFigures(q("a", "ציור 1", svg) + q("b", "ציור 1", "").Replace("sheet.pdf", "other.pdf")).Contains("-c1-") == false, "a figure is not copied between different sheets");
+        Check(HitStudent.MissingStatementFigures(q("a", "ראו ציור 2.", svg.Replace("אלקטרון סביב גרעין", "ציור 2. החיצים הם תוספת לפתרון"))).Single().StartsWith("a (ציור 2) ["), "a question figure with parts of the solution is reported");
+        Func<string, string> steps = why => "<details class=\"q\" id=\"s\"><details class=\"reveal\"><div class=\"step\">" + why + "$$a=b$$</div><div class=\"step\">" + why + "$$b=c$$</div></details></details>";
+        Check(HitStudent.UnexplainedSteps(steps("<b>צעד 1</b>")).Single() == "s (2 צעדים)" && HitStudent.UnexplainedSteps(steps("<p>מחלקים את שני האגפים במסה</p>")).Count == 0, "formula steps without an explanation are found");
+        // The exam page: one short page per topic, with a figure and without English words.
+        string template = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "engine", "templates", "exam_topic.html"));
+        Func<string, string> page = extra => "<div class='wrap'>" + string.Concat(Enumerable.Range(1, 4).Select(i => template.Replace("t-exact", "t-" + i))) + extra + "</div>";
+        Check(HitStudent.ExamPageIssues(page("")).Count == 0, "the topic template passes its own check: " + string.Join("; ", HitStudent.ExamPageIssues(page(""))));
+        Check(HitStudent.ExamPageIssues("<h2 id='course-summary'>סיכום</h2><p>טקסט</p>").Single().Contains("לא מחולק"), "an exam page that is not divided by topics is sent back");
+        string words = string.Join(" ", Enumerable.Repeat("מילה", 400));
+        Check(HitStudent.ExamPageIssues(page("<section class='topic' id='t-x'><svg></svg><p>" + words + "</p></section>")).Single().Contains("עמוס"), "an overloaded topic is reported");
+        Check(HitStudent.ExamPageIssues(page("<section class='topic' id='t-x'><svg></svg><details><p>" + words + "</p></details></section>")).Count == 0, "a long folded solution is allowed");
+        Check(HitStudent.ExamPageIssues(page("<section class='topic' id='t-x'><p>the general solution with separation $x$</p></section>")).Count == 2, "a topic without a figure and with English text is reported");
         string dir = Path.Combine(Path.GetTempPath(), "sumit-img-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path.Combine(dir, "img"));
         File.WriteAllBytes(Path.Combine(dir, "img", "a b.png"), new byte[] { 1, 2, 3 }); File.WriteAllText(Path.Combine(dir, "secret.png"), "x");
         string embedded = HitStudent.EmbedPagePictures("<img alt='x' src=\"img/a%20b.png\"><img src='img/../secret.png'><img src='img/none.png'>", dir);

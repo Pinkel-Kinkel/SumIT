@@ -185,15 +185,32 @@ partial class HitStudent
         }
         return missing.Distinct().ToList();
     }
+    // Solution steps that show a formula with almost no words: the student cannot tell what was done or why.
+    internal static List<string> UnexplainedSteps(string html)
+    {
+        var cards=new List<string>();
+        foreach(Match card in Regex.Matches(html,@"<details\b[^>]*\bclass\s*=\s*[""'][^""']*\bq\b[^>]*>",RegexOptions.IgnoreCase))
+        {
+            int end=html.IndexOf("<details class=\"q",card.Index+card.Length,StringComparison.OrdinalIgnoreCase);
+            string body=html.Substring(card.Index,(end<0?html.Length:end)-card.Index);int bare=0;
+            foreach(Match step in Regex.Matches(body,@"<div\b[^>]*\bclass\s*=\s*[""'](?:step|exrow)[""'][^>]*>([\s\S]*?)(?=<div\b[^>]*\bclass\s*=\s*[""'](?:step|exrow)[""']|</details>)",RegexOptions.IgnoreCase))
+            {
+                string text=PlainWords(step.Groups[1].Value);
+                if(step.Groups[1].Value.IndexOf('$')>=0&&Regex.Matches(text,@"[\u0590-\u05FF]{2,}").Count<4)bare++;
+            }
+            if(bare>=2)cards.Add(QuestionAttribute(card.Value,"id")+" ("+bare+" צעדים)");
+        }
+        return cards.Distinct().ToList();
+    }
     async Task<AiResult> EnsureTeachingFigures(string key,string course,int num,AiResult result,Action<string> status)
     {
         string page=StudyPagePath(course,num);if(result==null||result.Error||!File.Exists(page))return result;
         ShareFiguresInPage(page);
-        string html=File.ReadAllText(page);var missing=MissingTeachingFigures(html);var inQuestions=MissingStatementFigures(html);
-        if(missing.Count==0&&inQuestions.Count==0)return result;
+        string html=File.ReadAllText(page);var missing=MissingTeachingFigures(html);var inQuestions=MissingStatementFigures(html);var bare=UnexplainedSteps(html);
+        if(missing.Count==0&&inQuestions.Count==0&&bare.Count<3)return result;
         status("משלים שרטוטים והסברים חסרים…");
         var repair=await CourseTask(key,course,status,SkillInstruction()+"\n"+CourseContext(course)+"\n"+SummaryScopeInstructions(course,num)+CompleteQuestionPolicy
-            +"תקן את דף הסיכום הקיים \""+page+"\"."+(missing.Count>0?" נמצאו דרישות שרטוט ללא ציור/כיתוב: "+string.Join("; ",missing)+".":"")+StatementFiguresRepair(inQuestions)+" קרא את המקורות הרלוונטיים, הוסף שרטוטים נכונים והסבר מה הם מראים. אל תסיר דרישה או סימון כדי לעבור בדיקה. שמור נוסחי שאלות, עוגנים, פתרונות ודחיות. בדוק חזותית את התוצר."+WorkAlone);
+            +"תקן את דף הסיכום הקיים \""+page+"\"."+(missing.Count>0?" נמצאו דרישות שרטוט ללא ציור/כיתוב: "+string.Join("; ",missing)+".":"")+StatementFiguresRepair(inQuestions)+(bare.Count==0?"":" בפתרונות האלה יש צעדים עם נוסחה כמעט בלי הסבר, הוסף לכל צעד משפט שאומר מה עושים, מה הנוסחה אומרת ולמה: "+string.Join(", ",bare)+".")+" קרא את המקורות הרלוונטיים, הוסף שרטוטים נכונים והסבר מה הם מראים. אל תסיר דרישה או סימון כדי לעבור בדיקה. שמור נוסחי שאלות, עוגנים, פתרונות ודחיות. בדוק חזותית את התוצר."+WorkAlone);
         // A finished summary is not thrown away because a question's figure could not be added.
         if((repair==null||repair.Error)&&missing.Count==0&&!Stopped(key)&&File.Exists(page))return result;
         if(repair==null||repair.Error)return repair??new AiResult{Error=true,Text="השלמת השרטוטים לא הסתיימה"};

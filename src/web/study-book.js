@@ -114,6 +114,14 @@
     });
   }
 
+  // "תרגיל בית 5.pdf" is drawn as "pdf.5" inside a Hebrew line, and the ending tells the student nothing.
+  function plainFileNames() {
+    Array.prototype.forEach.call(document.querySelectorAll('.src,.question-source,.exam-like,.where,.src-note'), function (e) {
+      var w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, null), n;
+      while ((n = w.nextNode())) if (/\.pdf/i.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/([^\s\/\\])\.pdf\b/gi, '$1');
+    });
+  }
+
   function build() {
     var wrap = document.querySelector('.wrap');
     if (!wrap || wrap.getAttribute('data-book')) return;
@@ -126,6 +134,8 @@
       return null;
     }
     for (i = 0; i < kids.length; i++) if (headOf(kids[i])) { first = i; break; }
+    var topics = kids.filter(function (k) { return k.tagName === 'SECTION' && k.id && k.classList.contains('topic'); });
+    if (topics.length > 2) { buildTopics(wrap, kids, topics); return; }
     if (first < 0) return;
     if (wrap.querySelector('h2#expect, h2#exam-questions')) {
       NAMES = { over: 'מה צפוי במבחן', sum: 'סיכום הקורס', hw: 'שאלות ממבחנים' };
@@ -231,8 +241,8 @@
       nav.appendChild(next); pages[n].appendChild(nav);
     });
 
-    if (pages.hw) groupQuestions(pages.hw, notyet);
     markReveals(main);
+    if (pages.hw) { plainFileNames(); repeatFigures(pages.hw); foldBackground(pages.hw); groupQuestions(pages.hw, notyet); }
     if (pages.hw) solvedCount(pages.hw, side.querySelector('button[data-p="hw"]'));
 
     // The link in the homework the student followed to an explanation: "back" returns exactly there, not to the
@@ -263,7 +273,7 @@
     }
     function goHash() {
       var id = decodeURIComponent(location.hash.slice(1)), t = id && document.getElementById(id), pg = t && pageOf(t);
-      if (pg) { show(pg, false); if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView(); }
+      if (pg) { show(pg, false); for (var up = t; up; up = up.parentElement) if (up.tagName === 'DETAILS') up.open = true; t.scrollIntoView(); }
     }
     Array.prototype.forEach.call(document.querySelectorAll('nav.toc a[href^="#"]'), function (a) {
       a.addEventListener('click', function (ev) {
@@ -315,6 +325,73 @@
     }
   }
 
+  // The exam page: every topic is a page of its own (<section class="topic" id data-tab data-part>), listed by part on the right.
+  function buildTopics(wrap, kids, topics) {
+    wrap.setAttribute('data-book', '1'); wrap.classList.add('topic-book');
+    var toc = wrap.querySelector('nav.toc'); if (toc) toc.remove();
+    var controls = document.createElement('div'); controls.className = 'book-controls';
+    var toggle = document.createElement('button'); toggle.type = 'button'; toggle.setAttribute('aria-controls', 'sumit-book-sections'); controls.appendChild(toggle);
+    var grid = document.createElement('div'); grid.className = 'bookgrid';
+    var side = document.createElement('aside'); side.className = 'booktabs'; side.id = 'sumit-book-sections';
+    var main = document.createElement('div'); main.className = 'bookmain';
+    grid.appendChild(side); grid.appendChild(main);
+    wrap.insertBefore(controls, topics[0]); wrap.insertBefore(grid, topics[0]);
+    var part = null, tabs = {}, current = null, KEY = 'sumit-topic:' + location.pathname;
+    function tabName(t) { var h = t.querySelector('h2'); return t.getAttribute('data-tab') || (h ? h.textContent : t.id); }
+    topics.forEach(function (t, ix) {
+      var p = t.getAttribute('data-part') || '';
+      if (p !== part) { part = p; if (p) { var l = document.createElement('div'); l.className = 'booklabel'; l.textContent = p; side.appendChild(l); } }
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-p', t.id);
+      var name = document.createElement('span'); name.className = 'bt'; name.textContent = tabName(t); b.appendChild(name);
+      b.onclick = function () { go(t.id, true); }; side.appendChild(b); tabs[t.id] = b;
+      t.classList.add('bookpage'); main.appendChild(t);
+      if (ix < topics.length - 1) {
+        var nav = document.createElement('div'); nav.className = 'pagenav';
+        var next = document.createElement('button'); next.type = 'button'; next.textContent = 'לנושא הבא: ' + tabName(topics[ix + 1]) + ' ←';
+        next.onclick = function () { go(topics[ix + 1].id, true); }; nav.appendChild(next); t.appendChild(nav);
+      }
+      solvedCount(t, b);
+    });
+    themeButton(side); markReveals(main);
+    function narrow() { return window.matchMedia && matchMedia('(max-width:760px)').matches; }
+    function collapse(v) {
+      grid.classList.toggle('tabs-collapsed', v); side.hidden = v;
+      toggle.textContent = v ? 'כל הנושאים ☰' : 'הסתר נושאים ☰'; toggle.setAttribute('aria-expanded', String(!v));
+    }
+    toggle.onclick = function () { collapse(!side.hidden); };
+    function show(id) {
+      current = id; wrap.classList.toggle('in-topic', id !== topics[0].id);
+      topics.forEach(function (t) { t.classList.toggle('on', t.id === id); tabs[t.id].classList.toggle('on', t.id === id); });
+      if (side.scrollHeight > side.clientHeight) { var tab = tabs[id]; side.scrollTop = tab.offsetTop - side.clientHeight / 2; }
+      try { localStorage.setItem(KEY, id); } catch (e) { }
+    }
+    // Every move is a step in the history: the back button returns to the topic and the place the student came from.
+    function remember() { try { history.replaceState({ sumitTopic: current, y: scrollY }, ''); } catch (e) { } }
+    function reveal(el, block) { for (var p = el; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true; el.scrollIntoView({ block: block || 'start' }); }
+    function go(id, top) {
+      var el = document.getElementById(id), page = el && el.closest('.bookpage'); if (!page) return false;
+      remember(); show(page.id); if (narrow()) collapse(true);
+      try { history.pushState({ sumitTopic: page.id, y: 0 }, ''); } catch (e) { }
+      if (top || el === page) controls.scrollIntoView(); else reveal(el);
+      if (history.state) remember();
+      return true;
+    }
+    addEventListener('popstate', function (ev) {
+      if (!ev.state || !tabs[ev.state.sumitTopic]) return;
+      show(ev.state.sumitTopic); scrollTo(0, ev.state.y || 0);
+    });
+    document.addEventListener('click', function (ev) {
+      var a = ev.target.closest ? ev.target.closest('a[href^="#"]') : null; if (!a) return;
+      if (go(decodeURIComponent(a.getAttribute('href').slice(1)), false)) ev.preventDefault();
+    });
+    function fromHash() { var id = decodeURIComponent(location.hash.slice(1)), el = id && document.getElementById(id), page = el && el.closest('.bookpage'); if (!page) return false; show(page.id); reveal(el); return true; }
+    addEventListener('hashchange', fromHash);
+    collapse(!!narrow());
+    var last = null; try { last = localStorage.getItem(KEY); } catch (e) { }
+    if (!fromHash()) show(last && tabs[last] ? last : topics[0].id);
+    remember();
+  }
+
   // The homework, question by question: one block for each, the parts (א, ב, ...) inside it. A question that is not for this lecture
   // (the lecturer said to skip it, or it needs what has not been taught yet) is set apart and says so.
   function groupQuestions(page, notyet) {
@@ -350,6 +427,40 @@
       if (/רמז/.test(t)) list[i].classList.add('is-hint');
       else if (/פתרון|תשובה/.test(t)) list[i].classList.add('is-solution');
     }
+  }
+  // A question opens with only what is needed to try it: the question, its figure, the hints and the solution.
+  // The recipe and the background between them are one tap away, instead of a page of text before the first hint.
+  function foldBackground(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('details.q'), function (q) {
+      var statement = q.querySelector('.question-statement'); if (!statement || q.querySelector('details.prep')) return;
+      // Common mistakes and self checks give the answer away: they are read inside the solution, not under a closed one.
+      var kids = Array.prototype.slice.call(statement.parentNode.children), solved = -1;
+      kids.forEach(function (k, i) { if (k.tagName === 'DETAILS' && k.classList.contains('is-solution')) solved = i; });
+      if (solved >= 0) kids.slice(solved + 1).forEach(function (k) { if (k.tagName !== 'DETAILS') kids[solved].appendChild(k); });
+      var move = [], n = statement.nextElementSibling;
+      while (n && !(n.tagName === 'DETAILS' && n.classList.contains('reveal'))) { move.push(n); n = n.nextElementSibling; }
+      if (!n) return;
+      while (move.length && /^H[3-6]$/.test(move[move.length - 1].tagName)) move.pop();
+      if (move.map(function (e) { return e.textContent; }).join(' ').trim().split(/\s+/).length < 12) return;
+      var fold = document.createElement('details'), s = document.createElement('summary'); fold.className = 'prep';
+      s.textContent = 'תקועים? מה צריך לדעת לשאלה הזו'; fold.appendChild(s);
+      statement.parentNode.insertBefore(fold, statement.nextSibling);
+      move.forEach(function (e) { fold.appendChild(e); });
+    });
+  }
+  // A later part of a question that only says "the figure in part a" shows that figure itself.
+  function repeatFigures(root) {
+    var last = {}, copies = 0;
+    Array.prototype.forEach.call(root.querySelectorAll('details.q[id]'), function (q) {
+      var statement = q.querySelector('.question-statement'), base = q.id.replace(/[a-hא-ח]$/, ''); if (!statement) return;
+      var figure = statement.querySelector('figure');
+      if (figure) { if (!last[base]) last[base] = figure; return; }
+      if (base === q.id || !last[base] || !/ציור|איור|תרשים|שרטוט/.test(statement.textContent)) return;
+      var copy = last[base].cloneNode(true), tag = '-copy' + (++copies), html;
+      html = copy.innerHTML.replace(/\bid="([^"]+)"/g, 'id="$1' + tag + '"').replace(/url\((["']|&quot;)?#([^)"'&]+)(["']|&quot;)?\)/g, 'url(#$2' + tag + ')').replace(/href="#([^"]+)"/g, 'href="#$1' + tag + '"');
+      copy.innerHTML = html; copy.removeAttribute('id');
+      statement.insertBefore(copy, statement.querySelector('.question-source'));
+    });
   }
   // How many homework questions the student marked as solved, shown on the homework tab (the page saves the marks itself).
   function solvedCount(page, tab) {

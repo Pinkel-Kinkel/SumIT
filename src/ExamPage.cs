@@ -1,0 +1,62 @@
+﻿using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+// The end-of-semester exam page: a short page for each topic of the course, always in the same order.
+// The student reads it under stress before the exam, so little is visible at once and everything else is folded.
+partial class HitStudent
+{
+    internal const int ExamTopicMaxWords = 260;
+
+    const string ExamPrepPolicy =
+        "דף ההכנה למבחן (בסוף הסמסטר): הדף שממנו הסטודנט חוזר על כל הקורס. הוא לחוץ, ולכן הדף חייב להיות רגוע, קצר לעין ומסודר לפי נושאים. הכללים כאן גוברים על כל כלל אחר שמבקש פירוט: מה שארוך נכנס לתוך פתרון מקופל, ומה שלא עוזר לפתור שאלה לא נכנס בכלל.\n"
+        + "העיקרון: נושא אחד = עמוד אחד קצר. האפליקציה מציגה כל נושא כעמוד נפרד עם רשימת נושאים בצד. התבנית המחייבת היא templates/exam_topic.html מהשיטה: קרא אותה לפני הכתיבה והעתק את המבנה ואת שמות המחלקות בדיוק. עטוף את הדף ב-templates/page_shell.html. אל תכתוב nav.toc.\n"
+        + "כל נושא הוא <section class=\"topic\" id=\"t-...\" data-part=\"החלק בקורס\" data-tab=\"שם קצר לתפריט\">, ישירות בתוך .wrap. עמודי העזר (start, method, t-write, t-sheet, practice) מקבלים גם data-kind=\"tool\". הסדר בדף:\n"
+        + "1. start 'מאיפה מתחילים': מבנה המבחן בשלוש תיבות (זמן, כמה שאלות פותרים, מה מותר להביא), 3 צעדים לעבודה עם הדף, רשימת הנושאים מהנפוץ לנדיר עם מספר המבחנים שבהם הופיעו (div.topicmap) וקישור לכל אחד, טבלה קטנה של מה הופיע בכל שאלה בשני המבחנים האחרונים, ושורה אחת: זו הערכה ולא הבטחה, ואם מרצים אחרים כתבו את המבחנים. נושא שהמרצה אמר עליו במפורש משהו לגבי המבחן: משפט אחד עם שם ההרצאה.\n"
+        + "2. method 'איזו שיטה לבחור': מה רואים בשאלה, ולידו השיטה כקישור לנושא (div.pick). בלי הסברים.\n"
+        + "3. הנושאים עצמם, לפי סדר הלימוד בקורס, כל נושא שנלמד או נבחן. נושא רחב מתחלק לשניים. בכל נושא בדיוק הסדר הזה: כותרת; בכמה מבחנים הופיע (p.freq); הרעיון במשפט או שניים (p.topic-idea); ציור אחד שמראה את הרעיון; איך מזהים (div.spot); 1-3 נוסחאות, כל אחת בכרטיס .fx עם שורה אחת של משמעות; איך פותרים ב-3 עד 6 צעדים קצרים (ol.steps); המלכודת שמורידה נקודות (callout warn); ו-2 עד 4 שאלות אמיתיות ממבחנים בכרטיסי details.q מקופלים, החדשה ביותר קודם, הראשונה מסומנת 'דוגמה פתורה'. מקרים נפרדים של אותו נושא מוצגים זה ליד זה (div.cases) ולא בפסקאות.\n"
+        + "4. t-write 'מה חייבים לכתוב בתשובה': עד 8 שורות שנלמדו מהפתרונות הרשמיים של הקורס, לא עצות כלליות.\n"
+        + "5. t-sheet 'דף הנוסחאות': מה חסר בדף שמקבלים במבחן וצריך לזכור, ואיפה נמצא כל דבר אחר. אם אין דף נוסחאות במבחן: כל הנוסחאות, אחת בשורה.\n"
+        + "6. practice 'מבחן תרגול': מבחן חדש אחד במבנה האמיתי, מסומן כמומצא, data-source=\"תרגול שנוצר\", עם פתרונות באותו מבנה.\n"
+        + "גבול קשיח: החלק הגלוי של נושא (כל מה שמחוץ ל-details) הוא עד 260 מילים. פסקה היא עד שני משפטים. בלי טבלאות רחבות, בלי כמה נוסחאות באותו תא, ובלי אותו הסבר פעמיים.\n"
+        + "פתרונות: שורות .exsteps, בכל שורה שלב אחד של חישוב (exmath) ומשפט קצר אחד מה עשינו ולמה (exwhy). לא מדלגים על צעד ולא כותבים פסקאות. את התשובה הסופית כותבים ב-p.ans. בדוק כל תוצאה בהצבה, גם כשיש פתרון רשמי; אם הפתרון הרשמי שגוי, כתוב זאת במשפט אחד.\n"
+        + "עברית ומתמטיקה בלי בלבול: כל המילים בעברית, בלי מילים או ראשי תיבות באנגלית (חוץ ממונח שהקורס עצמו כותב רק באנגלית, כמו שם של פקודה או רכיב). כל סימן מתמטי, גם אות אחת, בתוך $...$. בתוך משפט רק ביטוי קצר; כל דבר ארוך בשורה נפרדת עם $$...$$. פסקה, סעיף או תא בטבלה לא מתחילים בנוסחה או באות לועזית. אין עברית בתוך נוסחה. טווחים במילים ('מ-2019 עד 2025').\n"
+        + "ציורים: כל נושא מקבל ציור שמראה את הרעיון, וגם שאלה שהנתון שלה הוא משהו שרואים (גרף, גוף, מעגל, פונקציה שמוגדרת בחלקים). גרף של פונקציה לא מציירים ביד: כותבים קובץ JSON ומריצים את scripts/plot.py מהשיטה, שמחשב את הנקודות ומחזיר SVG. בתוך הציור רק אותיות וספרות; ההסבר בעברית בכיתוב שמתחתיו.\n"
+        + "ראיות: ספור רק מה שקראת בפועל. אל תמציא ציטוט, מספר הופעות או נוסח שאלה. את פירוט הספירה והמגבלות כתוב ב'פרופיל המרצה', לא בדף. אין בדף משפטי פתיחה וסיום, איחולים, עצות לימוד כלליות, או הסברים על איך הדף נבנה.\n"
+        + "לפני שמירה עבור על כל נושא ושאל על כל משפט: האם הסטודנט יפתור פחות טוב בלעדיו? אם לא, מחק אותו.\n";
+
+    // What a finished exam page still gets wrong for the reader: not divided by topics, a topic that is too long, no figure, English in the text.
+    internal static List<string> ExamPageIssues(string html)
+    {
+        var issues = new List<string>();
+        html = Regex.Replace(html, @"<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?</\1\s*>", "", RegexOptions.IgnoreCase);
+        var starts = Regex.Matches(html, @"<section\b[^>]*>", RegexOptions.IgnoreCase).Cast<Match>().Where(m => QuestionHasClass(m.Value, "topic")).ToList();
+        if (starts.Count < 4) { issues.Add("הדף לא מחולק לנושאים: כל נושא צריך להיות <section class=\"topic\"> משלו, לפי templates/exam_topic.html"); return issues; }
+        for (int i = 0; i < starts.Count; i++)
+        {
+            string tag = starts[i].Value, id = QuestionAttribute(tag, "id");
+            string body = html.Substring(starts[i].Index, (i + 1 < starts.Count ? starts[i + 1].Index : html.Length) - starts[i].Index);
+            bool tool = QuestionAttribute(tag, "data-kind") == "tool" || Regex.IsMatch(id, "^(start|method|practice|t-write|t-sheet)$");
+            string text = PlainWords(body), visible = PlainWords(OutsideDetails(body));
+            int words = Regex.Matches(visible, @"[\u0590-\u05FF][\u0590-\u05FF""'׳״]*").Count;
+            if (!tool && words > ExamTopicMaxWords * 5 / 4) issues.Add("הנושא " + id + " עמוס: " + words + " מילים גלויות במקום " + ExamTopicMaxWords + " לכל היותר. קצר, או העבר פירוט לתוך פתרון מקופל");
+            if (!tool && !Regex.IsMatch(OutsideDetails(body), @"<(svg|img)\b", RegexOptions.IgnoreCase)) issues.Add("בנושא " + id + " אין ציור שמראה את הרעיון");
+            var english = Regex.Matches(text, @"\b[A-Za-z]{4,}\b").Cast<Match>().Select(m => m.Value).Distinct().ToList();
+            if (english.Count > 3) issues.Add("בנושא " + id + " מעורבבות מילים באנגלית בטקסט: " + string.Join(", ", english.Take(5)) + ". כתוב אותן בעברית, או בתוך $...$ אם הן מתמטיקה");
+        }
+        return issues;
+    }
+
+    static string OutsideDetails(string html)
+    {
+        string before;
+        do { before = html; html = Regex.Replace(html, @"<details\b[^>]*>(?:(?!<details\b)[\s\S])*?</details\s*>", " ", RegexOptions.IgnoreCase); } while (html != before);
+        return html;
+    }
+    static string PlainWords(string html)
+    {
+        html = Regex.Replace(html, @"<svg\b[\s\S]*?</svg\s*>", " ", RegexOptions.IgnoreCase);
+        html = Regex.Replace(html, @"\$\$[\s\S]*?\$\$|\$[^$]*\$", " ");
+        return System.Net.WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", " "));
+    }
+}

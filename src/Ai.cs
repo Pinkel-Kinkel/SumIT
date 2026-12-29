@@ -1048,11 +1048,13 @@ partial class HitStudent
             string prepHtml = File.ReadAllText(prepPage);
             var missing = MissingQuestionStatements(prepHtml);
             var figures = MissingStatementFigures(prepHtml);
-            if (missing.Count > 0 || figures.Count > 0)
+            var layout = ExamPageIssues(prepHtml);
+            if (missing.Count > 0 || figures.Count > 0 || layout.Count > 0)
             {
-                status(missing.Count > 0 ? "משלים נוסחים מלאים לשאלות המבחן…" : "מוסיף ציורים לשאלות המבחן…");
-                var repair = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + CompleteQuestionPolicy
+                status(missing.Count > 0 ? "משלים נוסחים מלאים לשאלות המבחן…" : figures.Count > 0 ? "מוסיף ציורים לשאלות המבחן…" : "מסדר ומקצר את דף ההכנה…");
+                var repair = await CourseTask(key, course, status, SkillInstruction() + "\n" + CourseContext(course) + "\n" + CompleteQuestionPolicy + (layout.Count > 0 ? ExamPrepPolicy : "")
                     + "תקן את דף ההכנה למבחן \"" + prepPage + "\"." + (missing.Count > 0 ? " בבדיקת המבנה חסרים נוסחים או מקורות בשאלות: " + string.Join(", ", missing) + "." : "") + StatementFiguresRepair(figures)
+                    + (layout.Count > 0 ? "\nמה שמפריע לקורא בדף:\n- " + string.Join("\n- ", layout) + "\n" : "")
                     + " קרא את קבצי המבחנים המקוריים והשלם את הנוסח המלא והמקור (קובץ, שנה ומועד, מספר שאלה). שמור את הפתרונות, העוגנים ועיצוב הדף; אל תמציא נתונים." + WorkAlone);
                 if (repair != null && repair.Error && (missing.Count > 0 || Stopped(key))) result = repair;
                 if (File.Exists(prepPage)) ShareFiguresInPage(prepPage);

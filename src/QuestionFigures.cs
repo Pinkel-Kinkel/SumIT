@@ -10,10 +10,11 @@ partial class HitStudent
 {
     const string QuestionFigurePolicy =
         "ציור השאלה: סטודנט צריך לראות את המצב לפני שהוא מנסה לפתור, ולא לגלות את הציור רק בתשובה.\n"
-        + "- אם השאלה במקור כוללת ציור או מפנה אליו ('ציור 8-1', 'כמתואר באיור'), הציור עצמו מופיע בתוך question-statement, ב-figure עם figcaption. תיאור הציור במילים אינו תחליף. פתח את עמוד המקור וראה את הציור, ואז חתוך אותו עם scripts/crop.py או צייר אותו מחדש ב-SVG באותם אותיות, כיוונים ונתונים. בדוק שהתוצאה תואמת למקור.\n"
+        + "- אם השאלה במקור כוללת ציור או מפנה אליו ('ציור 8-1', 'כמתואר באיור'): הציור המקורי עצמו נכנס לנוסח השאלה. חתוך אותו מהעמוד עם scripts/crop.py (dpi 230) ושים ב-<figure class=\"screen source-figure\"><img src=\"img/...png\" alt=\"...\"><figcaption>ציור 8-1 מדף התרגיל</figcaption></figure>. לא מציירים אותו מחדש: ציור מחדש יוצא שונה מהדף שהסטודנט מכיר. פתח את התמונה ובדוק שכל האותיות והקצוות נכנסו ושאין בה שאלה אחרת או פתרון. רק אם המקור לא קריא מציירים אותו ב-SVG, אותו דבר בדיוק: אותה צורה, אותם צדדים, אותן אותיות.\n"
         + "- אם אין ציור במקור אבל המצב הוא משהו שרואים (גופים, תנועה, כוחות, מעגל חשמלי, צורה, מבנה נתונים), הוסף בתוך נוסח השאלה ציור פשוט של המצב הנתון וכתוב בכיתוב 'המחשה, לא מהמקור'. לאלגברה טהורה לא מוסיפים.\n"
         + "- ציור השאלה מראה רק נתונים ומה מחפשים. אסור שיגלה את הפתרון: בלי כוחות, כיוונים, נקודות או ערכים שהסטודנט אמור למצוא בעצמו. אם השאלה מבקשת לשרטט, השרטוט המבוקש נמצא רק בפתרון.\n"
-        + "- בפתרון מוסיפים ציור נוסף רק כשהוא מראה משהו חדש (כוחות, כיוון התוצאה, הערכים שחושבו). אל תעתיק לשם שוב את ציור השאלה.\n"
+        + "- בפתרון מוסיפים ציור נוסף רק כשהוא מראה משהו חדש (כוחות, כיוון התוצאה, הערכים שחושבו). ציור עם תוספות כאלה, או עם הכיתוב 'תוספת לפתרון', מקומו רק בתוך הפתרון המקופל. אל תעתיק לשם שוב את ציור השאלה.\n"
+        + "- לכל svg עם טקסט בלועזית הוסף style=\"direction:ltr\"; אחרת בדף בעברית '50 m' מתהפך ל-'m 50' והתוויות זזות. אחרי הציור בדוק שאף תווית לא נוגעת בקו או בתווית אחרת.\n"
         + "- כשכמה סעיפים נשענים על אותו ציור ממוספר, מספיק לשים אותו בסעיף הראשון ולכתוב את מספר הציור גם בנוסח של האחרים: האפליקציה מעתיקה אותו אליהם. אל תכתוב 'ראו בסעיף א'.\n"
         + "- רק אם הציור באמת חסר בקובץ המקור או לא קריא: כתוב זאת בנוסח במשפט אחד והוסף ל-question-statement את data-figure=\"missing\".\n";
 
@@ -21,7 +22,7 @@ partial class HitStudent
     static readonly Regex FigureNumber = new Regex(FigureWord + @"\s*(?:מס(?:פר|['\u05F3])?\s*)?(\d+(?:\s*[-\u2013.]\s*\d+)*(?:\s*\([א-ת]\))?)|\bfig(?:ure|\.)\s*(\d+(?:[-\u2013.]\d+)*(?:\s*\([a-z]\))?)", RegexOptions.IgnoreCase);
     static readonly Regex FigureMention = new Regex(@"(?:נתון|מתואר|מוצג|מופיע|כמו|כפי|ראו|ראה)[^.:;]{0,25}\b[שוהבל]{0,3}" + FigureWord + @"|\bשב" + FigureWord + @"|\b(?:shown|see|in)\s+(?:in\s+)?the\s+(?:figure|diagram|sketch)", RegexOptions.IgnoreCase);
 
-    class StatementFigure { public string Card, Source; public int Start, End; public bool HasDrawing, Declared, Mentions; public List<string> Numbers; }
+    class StatementFigure { public string Card, Source; public int Start, End; public bool HasDrawing, Declared, Mentions, Solved; public List<string> Numbers; }
 
     // The statement of every question card, with its place in the original text.
     static List<StatementFigure> StatementFigures(string html)
@@ -50,6 +51,7 @@ partial class HitStudent
             list.Add(new StatementFigure {
                 Card = QuestionAttribute(card.Value, "id"), Source = QuestionAttribute(opening.Value, "data-source").Split(',')[0].Trim(), Start = start, End = end, Numbers = numbers,
                 HasDrawing = Regex.IsMatch(body, @"<svg\b[\s\S]*?<(?:path|circle|ellipse|line|polyline|polygon|rect|use)\b|<img\b[^>]*\bsrc\s*=", RegexOptions.IgnoreCase),
+                Solved = Regex.IsMatch(body, @"<figcaption\b[^>]*>(?:(?!</figcaption)[\s\S])*?(?:תוספת לפתרון|שרטוט לפתרון)", RegexOptions.IgnoreCase),
                 Declared = QuestionAttribute(opening.Value, "data-figure") == "missing", Mentions = numbers.Count > 0 || FigureMention.IsMatch(text) });
         }
         return list;
@@ -58,8 +60,8 @@ partial class HitStudent
     // Cards whose question sends the student to a figure that is not in the question.
     internal static List<string> MissingStatementFigures(string html)
     {
-        return StatementFigures(html).Where(s => s.Mentions && !s.HasDrawing && !s.Declared)
-            .Select(s => (s.Card.Length > 0 ? s.Card : "תרגיל ללא מזהה") + (s.Numbers.Count > 0 ? " (ציור " + string.Join(", ", s.Numbers) + ")" : "")).Distinct().ToList();
+        return StatementFigures(html).Where(s => s.Solved || s.Mentions && !s.HasDrawing && !s.Declared)
+            .Select(s => (s.Card.Length > 0 ? s.Card : "תרגיל ללא מזהה") + (s.Numbers.Count > 0 ? " (ציור " + string.Join(", ", s.Numbers) + ")" : "") + (s.Solved ? " [הציור בשאלה כולל תוספות מהפתרון: העבר אותו לפתרון ושים בשאלה את הציור המקורי]" : "")).Distinct().ToList();
     }
 
     // Subparts (b), (c)... usually rely on the figure drawn in subpart (a): copy it, without spending an AI run.
