@@ -51,7 +51,7 @@ partial class HitStudent
         check("no sheet in the course: said once, no claims", none.Contains("לא נמצא דף נוסחאות") && !none.Contains("insheet") && !none.Contains("notsheet"));
         check("removing the boxes gives the old page", System.Text.RegularExpressions.Regex.Replace(made1, "\n<details class=\"reveal formulas\"[\\s\\S]*?</details>| data-formulas=\"none\"", "") == html);
         check("a formula without its symbols explained waits", AddFormulaBoxes(html, answer("", "\"a\":[" + row("x").Replace("[{\"s\":\"a\",\"is\":\"אורך\"}]", "[]") + "]")) == html);
-        check("a symbol written as text becomes a symbol", SymbolsInText("בדף: I_CM, $a_r$ ו-v_0") == "בדף: $I_{\\mathrm{CM}}$, $a_r$ ו-$v_{0}$" && SymbolsInText("בדף הנוסחאות: \\lambda, $\\mu$") == "בדף הנוסחאות: $\\lambda$, $\\mu$");
+        check("a symbol written as text becomes a symbol", SymbolsInText("בדף: I_CM, $a_r$ ו-v_0") == "בדף: $I_{\\mathrm{CM}}$, $a_r$ ו-$v_{0}$" && SymbolsInText("בדף הנוסחאות: \\lambda, $\\mu$") == "בדף הנוסחאות: $\\lambda$, $\\mu$" && SymbolsInText("בדף: \\theta_0") == "בדף: $\\theta_{0}$" && SymbolsInText("בדף: \\vec{v}_{12}; \\vec{i}") == "בדף: $\\vec{v}_{12}$; $\\vec{i}$" && SymbolsInText("בדף: v_0\\sin\\theta_0") == "בדף: $v_{0}\\sin\\theta_{0}$");
         check("a strange answer is ignored", AddFormulaBoxes(html, answer("", "\"a\":5,\"b\":[7],\"c\":[{\"f\":\"x\"}]")) == html);
         check("complete questions still pass", MissingQuestionStatements(made1).Count == 0 && MissingStatementFigures(made1).Count == 0);
 

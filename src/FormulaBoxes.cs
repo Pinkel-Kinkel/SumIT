@@ -98,9 +98,15 @@ partial class HitStudent
     {
         var parts = text.Split('$');
         for (int i = 0; i < parts.Length; i += 2)
-            parts[i] = Regex.Replace(parts[i], @"(?<![\w\\{])(\\?[A-Za-z]+)_(?:\{([^{}]+)\}|([A-Za-z0-9]+))(?![\w}])", m => { string low = m.Groups[2].Value + m.Groups[3].Value; return "$" + m.Groups[1].Value + "_{" + (low.Length > 1 && Regex.IsMatch(low, "^[A-Za-z]+$") ? "\\mathrm{" + low + "}" : low) + "}$"; });
-        // A command left outside ("בדף: \\lambda").
-        for (int i = 0; i < parts.Length; i++) if (i % 2 == 0) parts[i] = Regex.Replace(parts[i], @"(^|\$[^$]*\$|[^$])(\\[A-Za-z]+)(?![A-Za-z{_])", m => m.Groups[1].Value + "$" + m.Groups[2].Value + "$");
+            parts[i] = Regex.Replace(parts[i], @"[A-Za-z0-9\\{}_^']*(?:\\[A-Za-z]|[A-Za-z0-9}]_[A-Za-z0-9{])[A-Za-z0-9\\{}_^']*", m =>
+            {
+                string tex = Regex.Replace(m.Value, @"_(?:\{([^{}]+)\}|([A-Za-z]{2,}|[A-Za-z0-9]))", x =>
+                {
+                    string low = x.Groups[1].Value + x.Groups[2].Value;
+                    return "_{" + (Regex.IsMatch(low, "^[A-Za-z]{2,}$") ? "\\mathrm{" + low + "}" : low) + "}";
+                });
+                return GoodFormula(tex) ? "$" + tex + "$" : m.Value;
+            });
         return string.Join("$", parts);
     }
 
