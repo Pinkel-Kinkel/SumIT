@@ -259,7 +259,7 @@
     });
 
     markReveals(main);
-    if (pages.hw) { plainFileNames(); repeatFigures(pages.hw); quietNotes(pages.hw); foldBackground(pages.hw); groupQuestions(pages.hw); }
+    if (pages.hw) { plainFileNames(); repeatFigures(pages.hw); quietNotes(pages.hw); foldBackground(pages.hw); shortSolutions(pages.hw); markAsk(pages.hw); groupQuestions(pages.hw); }
     if (pages.hw) solvedCount(pages.hw, side.querySelector('button[data-p="hw"]'));
 
     // The link in the homework the student followed to an explanation: "back" returns exactly there, not to the
@@ -280,6 +280,7 @@
     addEventListener('popstate', function () { backToLink(); });
     function pageOf(el) { var p = el.closest ? el.closest('.bookpage') : null; return p ? p.id.slice(3) : null; }
     function show(n, top) {
+      document.dispatchEvent(new Event('sumit-shown'));
       order.forEach(function (x) { pages[x].classList.toggle('on', x === n); });
       Array.prototype.forEach.call(side.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-p') === n); });
       Array.prototype.forEach.call(document.querySelectorAll('nav.toc a[href^="#"]'), function (a) {
@@ -344,7 +345,7 @@
 
   // The exam page: every topic is a page of its own (<section class="topic" id data-tab data-part>), listed by part on the right.
   function buildTopics(wrap, kids, topics) {
-    wrap.setAttribute('data-book', '1'); wrap.classList.add('topic-book');
+    wrap.setAttribute('data-book', '1'); wrap.classList.add('topic-book'); markAsk(wrap);
     var toc = wrap.querySelector('nav.toc'); if (toc) toc.remove();
     var controls = document.createElement('div'); controls.className = 'book-controls';
     var toggle = document.createElement('button'); toggle.type = 'button'; toggle.setAttribute('aria-controls', 'sumit-book-sections'); controls.appendChild(toggle);
@@ -377,6 +378,7 @@
     }
     toggle.onclick = function () { collapse(!side.hidden); };
     function show(id) {
+      document.dispatchEvent(new Event('sumit-shown'));
       current = id; wrap.classList.toggle('in-topic', id !== topics[0].id);
       topics.forEach(function (t) { t.classList.toggle('on', t.id === id); tabs[t.id].classList.toggle('on', t.id === id); });
       if (side.scrollHeight > side.clientHeight) { var tab = tabs[id]; side.scrollTop = tab.offsetTop - side.clientHeight / 2; }
@@ -456,6 +458,67 @@
       }
     }
     return null;
+  }
+  // What the question asks for stands out from its data: a lettered part, or the sentence that asks.
+  function markAsk(root) {
+    var ASK = /(^|[.:;]\s+)(?=ו?(?:חשבו?|מצאו?|מהו|מהי|מהם|מהן|מה|הוכיחו?|הראו|קבעו?|כמה|האם|בדקו|רשמו|כתבו|תארו|שרטטו|פתרו|הסבירו|באיזה|באיזו|מתי)(?=[\s:,]))/;
+    Array.prototype.forEach.call(root.querySelectorAll('.question-statement'), function (box) {
+      if (box.querySelector('.asked')) return;
+      var ps = Array.prototype.filter.call(box.querySelectorAll('p'), function (p) { return !p.matches('.question-source,.exam-like') && !p.closest('figure,table') && p.closest('details') === box.closest('details'); });
+      var parts = ps.filter(function (p) { return /^\s*\(?[א-ת]['׳]?\)/.test(p.textContent); });
+      if (parts.length) { parts.forEach(function (p) { p.classList.add('asked'); }); return; }
+      for (var i = ps.length - 1; i >= 0; i--) {
+        for (var n = ps[i].firstChild; n; n = n.nextSibling) {
+          if (n.nodeType !== 3) continue;
+          var m = ASK.exec(n.nodeValue); if (!m || (m[1] === '' && n.previousSibling)) continue;
+          var from = n.splitText(m.index + m[1].length), ask = document.createElement('span'); ask.className = 'asked';
+          ps[i].insertBefore(ask, from); while (ask.nextSibling) ask.appendChild(ask.nextSibling);
+          return;
+        }
+      }
+    });
+  }
+  // The numbers the question gives, and the formulas of its box where the solution uses them, with the exam sheet's word on each.
+  function texOf(e) {
+    var a = e.querySelector('annotation');
+    return a ? a.textContent.replace(/\\(left|right|,|;|!|:|quad|qquad|displaystyle|[bB]igg?[lr]?)(?![a-zA-Z])/g, '').replace(/\\[dt]frac/g, '\\frac').replace(/[\s{}]/g, '').replace(/[.,]$/, '') : '';
+  }
+  function markFormulas() {
+    Array.prototype.forEach.call(document.querySelectorAll('.question-statement .sumit-math'), function (e) {
+      if (/=.*\d|^-?\d/.test(texOf(e)) && !e.querySelector('.katex-display') && !e.closest('.asked,figcaption')) e.classList.add('given-value');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('details.q'), function (q) {
+      var sol = q.querySelector('.is-solution'); if (!sol) return;
+      var used = Array.prototype.slice.call(sol.querySelectorAll('.sumit-math')).map(function (e) { return { e: e, tex: texOf(e) }; });
+      Array.prototype.forEach.call(q.querySelectorAll('.formulas .flist>li'), function (li) {
+        var f = li.querySelector('.fline .sumit-math'); if (!f) return;
+        var tex = texOf(f), sheet = li.querySelector('.insheet') ? 'yes' : li.querySelector('.notsheet') ? 'no' : '', first = true;
+        used.forEach(function (u) {
+          if (!tex || u.tex !== tex || u.e.closest('.ans,.result,table,.sn')) return;
+          u.e.classList.add('rule-math'); if (first && sheet && u.e.querySelector('.katex-display') && !u.e.closest('.formula,.fx')) u.e.setAttribute('data-sheet', sheet); first = false;
+        });
+      });
+    });
+  }
+  if (document.documentElement.dataset.sumitMath === 'ready') setTimeout(markFormulas, 0); else document.addEventListener('sumit-math-ready', markFormulas);
+
+  // A part that is only "write the law and substitute" is read as the law, the substitution and the answer.
+  // Whatever surrounds those (approach, checks, remarks) repeats them, so it waits closed at the end.
+  addEventListener('beforeprint', function () { Array.prototype.forEach.call(document.querySelectorAll('.is-solution[open] .more-words'), function (d) { d.open = true; }); });
+  function shortSolutions(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('details.is-solution'), function (sol) {
+      if (sol.querySelector('details.more-words')) return;
+      var steps = Array.prototype.slice.call(sol.querySelectorAll('.step')), checks = steps.filter(function (s) {
+        var t = s.querySelector('.sn,b,strong,h4,h5'); return t && /(^|[\s:.)])(בדיקה|בדיקת|בודקים)(?=[\s:.]|$)/.test(t.textContent);
+      });
+      var work = steps.length - checks.length; if (work < 1 || work > 2) return;
+      var extra = Array.prototype.filter.call(sol.querySelectorAll('.approach,.lect,.howwrite,.unverified,.takeaway,.step'), function (e) {
+        return !e.matches('.step') ? !e.closest('.step') : checks.indexOf(e) >= 0 && !e.querySelector('.ans,.result,.boxed');
+      });
+      if (!extra.length) return;
+      var fold = document.createElement('details'), s = document.createElement('summary'); fold.className = 'more-words'; s.textContent = 'עוד הסבר ובדיקה'; fold.appendChild(s);
+      extra.forEach(function (e) { fold.appendChild(e); }); sol.appendChild(fold);
+    });
   }
   function foldBackground(root) {
     Array.prototype.forEach.call(root.querySelectorAll('details.q'), function (q) {

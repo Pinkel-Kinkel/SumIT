@@ -161,10 +161,11 @@
     isolateLtrRuns();
     glueToMath();
     keepHebrewBlocksRtl();
-    markWideMath(); addEventListener('resize',markWideMathSoon); document.addEventListener('toggle',markWideMathSoon,true);
+    markWideMath(); addEventListener('resize',markWideMathSoon); document.addEventListener('sumit-shown',markWideMathSoon); if(document.fonts) document.fonts.addEventListener('loadingdone',markWideMathSoon); document.addEventListener('toggle',markWideMathSoon,true);
     document.querySelectorAll('.wrap p').forEach(function(p){var m=p.querySelector('.sumit-math');if(m&&p.textContent.trim()===m.textContent.trim())p.classList.add('only-math');});
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
+    document.dispatchEvent(new Event('sumit-math-ready'));
   }
   // "y=x+1,   y=x-1,   y=4": on a narrow screen every equation moves to the next line as a whole.
   function keepEquationsWhole(display) {
@@ -193,11 +194,18 @@
   function markWideMath() {
     // A formula a little too long for the screen is drawn smaller. On a phone a much longer one continues on the next line,
     // at = or +, so its beginning is never cut; only a single piece wider than the screen scrolls.
-    const displays=[...document.querySelectorAll('.katex-display')], phone=innerWidth<=760;
+    // What is on a hidden page has no width now: it keeps its fit and is measured when the page is shown.
+    const displays=[...document.querySelectorAll('.katex-display')].filter(d => d.clientWidth), phone=innerWidth<=760;
     const inline=phone?[...document.querySelectorAll('span.sumit-math')].filter(el=>!el.querySelector('.katex-display')):[];
     displays.forEach(d => { if (d.style.fontSize) d.style.fontSize=''; d.classList.remove('lines'); });
     inline.forEach(el => el.classList.remove('wrap','wide'));
-    const sizes=displays.map(d => d.clientWidth ? d.scrollWidth/d.clientWidth : 0);
+    // The frame's own padding is not room for the formula.
+    const wider=d => {
+      if (!d.clientWidth) return 0; if (d.scrollWidth<=d.clientWidth) return 1;
+      const s=getComputedStyle(d),start=parseFloat(s.paddingLeft)||0,end=parseFloat(s.paddingRight)||0;
+      return (d.scrollWidth-start)/Math.max(1,d.clientWidth-start-end);
+    };
+    const sizes=displays.map(wider);
     const kinds=inline.map(el => {
       const box=el.parentElement&&el.parentElement.closest('p,li,td,div,section,summary'); if(!box||!box.clientWidth) return '';
       // The formula's own box never reports more than the free room, so its length is the sum of its pieces.
@@ -211,6 +219,9 @@
       const lines=phone&&sizes[i]>1.2;
       d.style.fontSize=(lines?.85:Math.max(.7,.97/sizes[i]))+'em'; if (lines) { keepEquationsWhole(d); d.classList.add('lines'); }
     });
+    // One piece that cannot break and is still too wide (a long integral in a narrow frame) is drawn smaller, so its end is not hidden.
+    const broken=displays.filter(d => d.classList.contains('lines')), left=broken.map(wider);
+    broken.forEach((d,i) => { if (left[i]>1.01) d.style.fontSize=Math.max(.6,.84/left[i])+'em'; });
     inline.forEach((el,i) => { if (kinds[i]) el.classList.add(kinds[i]); });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render);else render();

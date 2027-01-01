@@ -321,7 +321,8 @@ kbd{display:inline-block;min-width:1.6em;padding:1px 7px;margin:0 1px;border-rad
   .katex-display{max-width:100%;overflow-x:auto;overflow-y:hidden}
   /* A formula of its own is never wider than the text around it; a long one continues on the next line (class from study-math.js). */
   span.sumit-math:has(.katex-display){display:block;max-width:100%}
-  .katex-display.lines>.katex{white-space:normal;text-align:left;line-height:1.9}
+  .katex-display.lines .katex-html{white-space:normal!important}
+  .katex-display.lines>.katex{white-space:normal!important;text-align:left;line-height:1.9}
   .katex-display.lines .mathpart{display:inline-block;max-width:100%}
   /* A scrolling box inside a sentence is lifted above the line: an equation stays whole on it, wraps only when longer than the line. */
   span.sumit-math:not(:has(.katex-display)){display:inline-block;overflow:visible;white-space:nowrap}
@@ -513,3 +514,43 @@ img[data-ink-copy]{display:none!important}
 /* A whole equation taken out of a sentence: its own line, in the middle, with room around it */
 .sumit-math.own-line{display:block;text-align:center;margin:10px 0;max-width:100%;text-indent:0}
 .sumit-math.own-line .katex-display{margin:0}
+
+/* Formulas are the thing to remember, so a rule stands in its own frame and its explanation is under the frame.
+   A line of calculation gets only a quiet strip: apart from the words, but never as loud as a rule. */
+.bookpage .katex-display:not(:has(.boxed)){background:color-mix(in srgb,var(--text) 5%,transparent);border-radius:8px;padding:8px 14px}
+:is(table,.ans,.result,.fx,.formula,.formulas,figcaption,summary) .katex-display:not(:has(.boxed)){background:none!important;border:0!important;padding:0}
+.wrap[data-book] .fx:has(>.eq){display:block;background:none;padding:0}
+.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline){background:color-mix(in srgb,var(--accent) 11%,transparent);border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:10px;padding:12px 16px;margin:10px 0!important;text-align:center;overflow-x:auto;overflow-y:hidden}
+.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline) .katex-display{margin:4px 0}
+.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline) .sumit-math:has(.katex-display){display:block}
+@media print{.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline){break-inside:avoid;background:none}}
+.more-words{margin-top:18px}
+.more-words>summary{cursor:pointer;color:var(--muted);font-size:.92em}
+.more-words>:not(summary){margin-top:12px}
+@media(max-width:760px){.bookpage .katex-display:not(:has(.boxed)){padding-inline:6px}.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline){padding-inline:10px}}
+
+/* The question: a page of its own inside the card. Blue = what is given, the line with the bar = what is asked. */
+.wrap[data-book] .question-statement{background:var(--surface2);border-radius:12px;padding:18px 22px;font-size:1.06em}
+.question-statement p{line-height:1.95}
+.wrap[data-book] .question-statement>:first-child{margin-top:0}.wrap[data-book] .question-statement>:is(:last-child,:nth-last-child(2):has(+.question-source)){margin-bottom:0}
+.question-statement figure.source-figure img{box-shadow:none}
+/* An equation on a line of its own sits in the middle, never beside the next one. */
+.wrap[data-book] .sumit-math:has(>.katex-display,>.katex>.katex-display):not(table *){display:block}
+.question-statement .given-value .katex{color:color-mix(in srgb,var(--accent) 78%,var(--text));font-weight:600}
+.question-statement .asked{font-weight:650}
+.question-statement p.asked,.question-statement p:has(>.asked:last-child)>.asked{display:block;margin-top:14px;padding-inline-start:14px;border-inline-start:3px solid var(--accent)}
+/* Help stands in one row under the question; what is opened takes the whole width under it. */
+.wrap[data-book] details.q>.qbody{padding-top:16px;display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 10px}
+.wrap[data-book] .qbody>*{flex:0 0 100%;min-width:0;box-sizing:border-box;margin:0!important}
+.wrap[data-book] .qbody>details:is(.reveal,.prep)>summary{margin:0;font-size:1rem;min-height:44px;padding:8px 16px}
+.wrap[data-book] .qbody>details:is(.reveal,.prep):not([open]){flex:0 0 auto}
+/* Rules are heavier than the calculations around them, and say whether the exam's sheet has them. */
+.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline,.rule-math:has(.katex-display)) .katex{font-size:1.28em;-webkit-text-stroke:.45px currentColor}
+.rule-math:not(:has(.katex-display)) .katex{-webkit-text-stroke:.4px currentColor;color:color-mix(in srgb,var(--accent) 78%,var(--text))}
+.wrap[data-book] .rule-math:has(.katex-display):not(.formula *,.fx *,.fline *){display:block;background:color-mix(in srgb,var(--accent) 11%,transparent);border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:10px;padding:10px 16px;margin:12px 0}
+.rule-math .katex-display:not(:has(.boxed)){background:none!important;padding:0;margin:2px 0}
+[data-sheet]::after{display:block;margin-top:6px;text-align:center;direction:rtl;font-size:.82rem;font-weight:600;color:var(--muted)}
+[data-sheet="yes"]::after{content:"בדף הנוסחאות"}
+[data-sheet="no"]::after{content:"לא בדף הנוסחאות";color:var(--gold)}
+@media(max-width:760px){.wrap[data-book] .question-statement{padding:14px 14px}.wrap[data-book] .qbody>details:is(.reveal,.prep):not([open]){flex:1 1 auto}.wrap[data-book] .qbody>details:not([open])>summary{width:100%;justify-content:center}.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline,.rule-math:has(.katex-display)) .katex{font-size:1.15em}}
+@media print{.wrap[data-book] details.q>.qbody{display:block}}
