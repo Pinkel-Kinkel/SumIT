@@ -235,23 +235,22 @@
       <div class="site-bar" id="viewerBar" hidden>
         <button class="small primary" id="viewerBack"><span data-ic="back"></span>חזרה להרצאה</button>
         <b class="grow" id="viewerTitle" dir="auto"></b>
-        <button class="small soft" id="viewerShare" aria-controls="viewerShareNote" title="שמור את הסיכום בקובץ ZIP לשיתוף"><span data-ic="download"></span><span id="viewerShareLabel">שיתוף</span></button>
-        <div class="share-menu" id="viewerShareMenu" role="menu" hidden><button type="button" role="menuitem" id="viewerShareZip"><b>קובץ ZIP</b><small>לשליחה ב-WhatsApp או במייל</small></button><button type="button" role="menuitem" id="viewerShareCloud"><b>שיתוף ב-OneDrive</b><small>תיקייה משותפת, ושולחים קישור</small></button></div>
-        <button class="small soft" id="viewerChat"><span data-ic="chat"></span>שאל את הצ'אט</button>
-        <button class="small soft" id="viewerPdf"><span data-ic="file"></span>פתח כ-PDF</button>
+        <button class="small soft" id="viewerShare" aria-controls="viewerShareNote" title="שלח את הסיכום לחבר"><span data-ic="download"></span><span id="viewerShareLabel">שיתוף</span></button>
+        <div class="share-menu" id="viewerShareMenu" role="menu" hidden><button type="button" role="menuitem" id="viewerShareZip"><b>לשלוח כקובץ</b></button><button type="button" role="menuitem" id="viewerShareCloud"><b>לשלוח כקישור</b></button></div>
+        <button class="small soft" id="viewerChat"><span data-ic="chat"></span>שאל שאלה</button>
+        <button class="small soft" id="viewerPdf"><span data-ic="file"></span>PDF</button>
       </div>
       <div id="viewerShareNote" hidden>
         <div class="grow">
           <b id="viewerShareStatus" role="status" aria-live="polite"></b>
-          <p>אפשר לשלוח את קובץ ה־ZIP ב־WhatsApp כמסמך, או לשמור אותו בתיקיית OneDrive משותפת ולשלוח לחבר קישור.</p>
-          <p>כדי לפתוח: מחלצים את כל ה־ZIP ופותחים את ״פתח את הסיכום.html״ בדפדפן. הסיכום, הנוסחאות והקבצים המקושרים כלולים בפנים.</p>
+          <p>מי שמקבל את הקובץ מחלץ אותו ופותח את ״פתח את הסיכום.html״.</p>
         </div>
         <button class="small ghost" id="viewerShareDismiss" aria-label="סגור את הסבר השיתוף">סגור</button>
       </div>
       <div id="summaryWorkspace">
       <div id="siteHost"><div class="loading"><span class="spinner lg"></span></div></div>
       <aside id="summaryChat" hidden dir="rtl" aria-label="שיחה על הסיכום">
-        <div class="sc-head"><div class="sc-title grow"><b>שיחה על הסיכום</b><button id="scModel" class="sc-model" type="button" aria-haspopup="listbox" aria-expanded="false" title="בחירת מודל"><i class="sc-model-dot" aria-hidden="true"></i><span id="scModelLabel">מודל</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><button id="summaryChatNew" class="sc-icon" title="שיחה חדשה" aria-label="שיחה חדשה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 5v14M5 12h14"/></svg></button><button id="summaryChatExpand" class="sc-icon" aria-pressed="false" title="הגדל" aria-label="הגדל או הקטן"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button><button id="summaryChatClose" class="sc-icon" title="סגור" aria-label="סגור את הצ׳אט"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+        <div class="sc-head"><div class="sc-title grow"><b>שאלות על הסיכום</b><button id="scModel" class="sc-model" type="button" aria-haspopup="listbox" aria-expanded="false" title="בחירת מודל"><i class="sc-model-dot" aria-hidden="true"></i><span id="scModelLabel">מודל</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><button id="summaryChatNew" class="sc-icon" title="שיחה חדשה" aria-label="שיחה חדשה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 5v14M5 12h14"/></svg></button><button id="summaryChatExpand" class="sc-icon" aria-pressed="false" title="הגדל" aria-label="הגדל או הקטן"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button><button id="summaryChatClose" class="sc-icon" title="סגור" aria-label="סגור את הצ׳אט"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
         <div id="scModelMenu" class="sc-menu" role="listbox" aria-label="בחירת מודל" hidden></div>
         <div id="summaryChatResize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="גרור לשינוי רוחב הצ׳אט" aria-valuemin="320" aria-valuemax="800"></div>
         <div id="summaryChatMessages" aria-live="polite" role="log"></div>
@@ -260,7 +259,7 @@
           <textarea id="summaryChatText" maxlength="8000" rows="1" placeholder="כתוב שאלה על הסיכום, או הדבק תמונה" aria-label="השאלה שלך"></textarea>
           <div class="sc-actions"><button id="summaryChatAttach" class="sc-icon" type="button" title="צרף תמונות" aria-label="צרף תמונות"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 115.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg></button><input id="summaryChatFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><small id="summaryChatStatus" role="status"></small><button id="summaryChatSend" class="sc-send" type="button" title="שלח" aria-label="שלח"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
         </div>
-        <div class="sc-foot"><small>השאלות והתמונות שלך נשמרות במחשב בלבד, ועוזרות לסיכומים הבאים להסביר בדרך שמתאימה לך.</small><button id="summaryLearningReset" class="sc-link" type="button">מחק את מה שנשמר</button></div>
+        <div class="sc-foot"><small>השאלות נשמרות רק במחשב שלך, כדי שהסיכומים הבאים יסבירו טוב יותר.</small><button id="summaryLearningReset" class="sc-link" type="button">מחק את מה שנשמר</button></div>
       </aside>
       <aside id="flashcards" hidden dir="rtl" aria-label="כרטיסי זיכרון מהסיכום">
         <div class="row"><b class="grow">כרטיסי זיכרון</b><button id="cardsRedo" class="ghost small" title="מכין את הכרטיסים מחדש מהסיכום">צור מחדש</button><button id="cardsClose" class="ghost small">סגור</button></div>

@@ -1,7 +1,7 @@
 // Each summary owns its conversation and up to six removable image attachments.
 const summaryThreads=new Map();let summaryChatJob=null;
 function summaryThread(){if(!S.viewer)return null;const key=S.viewer.path;if(!summaryThreads.has(key))summaryThreads.set(key,{messages:[],attachments:[],draft:''});return summaryThreads.get(key);}
-const SUMMARY_SUGGESTIONS=[['הסבר לי את הנקודה המרכזית בסיכום במילים פשוטות','הסבר פשוט'],['עזור לי להתחיל את שאלה 1, רמזים בלבד','רמזים בלבד'],['תן לי תרגיל דומה כדי לתרגל','תרגיל דומה']];
+const SUMMARY_SUGGESTIONS=['הסבר לי את שאלה 1 צעד אחר צעד','תן לי רק רמז לשאלה 1','תן לי תרגיל דומה לשאלה 1'];
 // Models the student can pick. The recommendation depends on the course: math and physics go to the strongest reasoning model.
 const CHAT_MODELS=[
  {id:'claude:opus',p:'claude',label:'Claude Opus',note:'הכי חזק בהוכחות, חישובים והסברים מתמטיים'},
@@ -24,7 +24,7 @@ $('scModel').onclick=e=>{e.stopPropagation();toggleModelMenu();};
 document.addEventListener('click',e=>{if(!$('scModelMenu').hidden&&!e.target.closest('#scModelMenu'))toggleModelMenu(false);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scModelMenu').hidden)toggleModelMenu(false);});
 function setSummaryChatOpen(open){if(open&&$('flashcards'))$('flashcards').hidden=true;$('summaryChat').hidden=!open;$('viewerChat').classList.toggle('on',open);$('viewerChat').setAttribute('aria-pressed',String(open));requestAnimationFrame(()=>placeSite(false));}
-function openSummaryChat(){if(!S.viewer)return;setSummaryChatOpen(true);renderChatModel();renderSummaryChat();$('summaryChatText').focus();}
+function openSummaryChat(){if(!S.viewer)return;const wasOpen=!$('summaryChat').hidden;setSummaryChatOpen(true);renderChatModel();renderSummaryChat(wasOpen?'':'end');$('summaryChatText').focus();}
 function closeSummaryChat(){setSummaryChatOpen(false);}
 // On a phone or tablet the summary is shown full screen by remote-host.js; the same chat opens over it as a bottom sheet.
 window.sumitSummaryChat={
@@ -35,23 +35,54 @@ window.sumitSummaryChat={
 function growSummaryInput(){const t=$('summaryChatText');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,180)+'px';}
 // A formula typed inside a Hebrew question ("z = arctan(y/x)") keeps its left-to-right order.
 function ltrRuns(t){return t.replace(/[A-Za-z0-9(][A-Za-z0-9 ()\/=+\-*^.,']*[A-Za-z0-9)]/g,r=>/[=()\/+\-*^]/.test(r)?'<bdi dir="ltr">'+r+'</bdi>':r);}
+// While an answer is being written, its last piece may be half a formula or half a drawing. Only whole pieces are shown, so no
+// code ever runs on the screen; `drawing` says that a figure is on its way.
+function finishedPart(text){
+ let i=0,drawing=false;
+ while(i<text.length){
+  const rest=text.slice(i);
+  const pair=rest.startsWith('```')?['```','```']:/^<svg[\s>]/.test(rest)?['<svg','</svg>']:rest.startsWith('\\(')?['\\(','\\)']:rest.startsWith('\\[')?['\\[','\\]']:rest.startsWith('$$')?['$$','$$']:rest[0]==='$'&&text[i-1]!=='\\'?['$','$']:rest[0]==='`'?['`','`']:null;
+  if(!pair){i++;continue;}
+  const end=text.indexOf(pair[1],i+pair[0].length),line=text.indexOf('\n',i);
+  if((pair[0]==='$'||pair[0]==='`')&&line>=0&&(end<0||line<end)){i++;continue;}
+  if(end<0){drawing=/^(```\s*(svg|xml)|<svg)/i.test(rest);text=text.slice(0,i);break;}
+  i=end+pair[1].length;
+ }
+ text=text.replace(/(^|\n)[ \t]*(\|[^\n]*|#{1,6}[ \t]*|[-*•][ \t]*|\d+[.)]?[ \t]*)$/,'$1').replace(/<[a-z]{0,3}$|\\+$|(?<!`)`{1,2}$/,'');
+ const last=text.slice(text.lastIndexOf('\n')+1);
+ if((last.match(/\*\*/g)||[]).length%2)text=/\*\*\s*$/.test(text)?text.replace(/\*\*\s*$/,''):text.replace(/\*$/,'')+'**';
+ else text=text.replace(/([^*])\*$/,'$1');
+ return {text,drawing};
+}
+function liveAnswerHtml(){
+ const p=finishedPart(summaryChatJob.partial||'');
+ if(!p.text.trim()&&!p.drawing)return '<div class="sc-typing" role="status" aria-label="מכין תשובה"><i></i><i></i><i></i><span>קורא את הסיכום ומכין תשובה</span></div>';
+ return '<div class="sc-answer" dir="rtl">'+md(p.text)+(p.drawing?'<p class="sc-drawing">מצייר שרטוט…</p>':'')+'</div>';
+}
 function summaryMessageHtml(m){
  if(m.role==='user')return '<div class="sc-row user">'+((m.images&&m.images.length)?'<div class="sc-thumbs">'+m.images.map(i=>'<img src="'+i+'" alt="תמונה שצורפה">').join('')+'</div>':'')+'<div class="sc-bubble">'+ltrRuns(esc(m.text)).replace(/\n/g,'<br>')+'</div></div>';
  if(m.role==='error')return '<div class="sc-row error"><div class="sc-error">'+esc(m.text)+'</div></div>';
- return '<div class="sc-row assistant"><div class="sc-who-row"><i class="sc-avatar" aria-hidden="true"></i><small class="sc-who">'+esc(m.model||PROVIDER_NAME[m.provider]||m.provider||'SumIT')+'</small></div><div class="sc-answer" dir="rtl">'+md(m.text)+'</div></div>';
+ return '<div class="sc-row assistant">'+(m.other?'<small class="sc-who">'+esc(PROVIDER_NAME[m.provider]||m.provider)+'</small>':'')+'<div class="sc-answer" dir="rtl">'+md(m.text)+'</div></div>';
 }
-function renderSummaryChat(){const t=summaryThread();if(!t)return;
- const busy=summaryChatJob?.path===S.viewer.path,box=$('summaryChatMessages');
+// go: 'end' when the chat opens, 'question' when a question is sent (it moves to the top and the answer grows under it).
+// Otherwise the student stays exactly where he is reading.
+function renderSummaryChat(go){const t=summaryThread();if(!t)return;
+ const busy=summaryChatJob?.path===S.viewer.path,box=$('summaryChatMessages'),was=box.scrollTop;
+ $('summaryChat').classList.toggle('talking',t.messages.length>0);
  if(!t.messages.length&&!busy){
-  box.innerHTML='<div class="sc-empty"><div class="sc-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z"/></svg></div><h3>מה תרצה להבין?</h3><p>הסיכום כולו כבר בהקשר. אפשר להדביק צילום מסך של החלק שמעניין אותך.</p><div class="sc-suggest">'+SUMMARY_SUGGESTIONS.map(x=>'<button type="button" class="sc-chip" data-q="'+esc(x[0])+'"><b>'+esc(x[1])+'</b><span>'+esc(x[0])+'</span></button>').join('')+'</div></div>';
+  box.innerHTML='<div class="sc-empty"><h3>מה לא ברור?</h3><p>כתוב שאלה, או הדבק צילום של החלק שנתקעת בו.</p><div class="sc-suggest">'+SUMMARY_SUGGESTIONS.map(x=>'<button type="button" class="sc-chip" data-q="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div></div>';
   box.querySelectorAll('.sc-chip').forEach(b=>b.onclick=()=>{$('summaryChatText').value=b.dataset.q;t.draft=b.dataset.q;growSummaryInput();$('summaryChatText').focus();});
- }else box.innerHTML=t.messages.map(summaryMessageHtml).join('')+(busy?(summaryChatJob.partial?summaryMessageHtml({role:'assistant',text:summaryChatJob.partial}):'<div class="sc-row assistant"><div class="sc-typing" role="status" aria-label="מכין תשובה"><i></i><i></i><i></i></div></div>'):'');
+ }else box.innerHTML=t.messages.map(summaryMessageHtml).join('')+(busy?'<div class="sc-row assistant" id="scLive">'+liveAnswerHtml()+'</div>':'');
  $('summaryChatText').value=t.draft;growSummaryInput();$('summaryChatSelection').hidden=!t.attachments.length;
  $('summaryChatAttachments').innerHTML=t.attachments.map((a,i)=>'<div class="chat-attachment"><img src="'+a.image+'" alt="תמונה '+(i+1)+'"><button type="button" class="sc-x" data-remove="'+a.id+'" aria-label="הסר תמונה '+(i+1)+'">×</button></div>').join('');
  $('summaryChatAttachments').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{t.attachments=t.attachments.filter(a=>a.id!==b.dataset.remove);renderSummaryChat();});
  $('summaryChatSend').disabled=!!summaryChatJob;
  $('summaryChatStatus').textContent=summaryChatJob&&!busy?'ממתין לתשובה בסיכום אחר':'';
- box.scrollTop=box.scrollHeight;
+ // Room under the last question, so that it can sit at the top of the chat from the first word of the answer.
+ const users=box.querySelectorAll('.sc-row.user'),asked=users[users.length-1],answer=asked&&asked.nextElementSibling;
+ if(answer)answer.style.minHeight=Math.max(0,box.clientHeight-asked.offsetHeight-40)+'px';
+ const top=go==='question'&&asked?box.scrollTop+asked.getBoundingClientRect().top-box.getBoundingClientRect().top-8:go==='end'?box.scrollHeight:was;
+ box.scrollTo({top,behavior:'instant'});
 }
 async function addChatImage(blob,text='',thread=summaryThread()){
  if(!thread)return;if(thread.attachments.length>=6){toast('אפשר לצרף עד 6 תמונות. הסר תמונה כדי להוסיף אחרת.');return;}
@@ -72,10 +103,10 @@ $('summaryChatSend').onclick=()=>{const t=summaryThread(),text=$('summaryChatTex
  const requestId='summary-chat-'+Date.now(),sent=t.attachments,images=sent.map(a=>a.image),notes=sent.map((a,i)=>'תמונה '+(i+1)+': '+a.text).join('\n');
  // The question goes with its own pictures; the next question starts clean.
  summaryChatJob={requestId,path:S.viewer.path,text,attachments:sent};t.messages.push({role:'user',text,images});t.draft='';t.attachments=[];
- const model=chatModel();summaryChatJob.model=CHAT_MODELS.find(x=>x.id===model).label;send({type:'summaryChat',requestId,course:viewerCourse(),path:S.viewer.path,text,images,imageNotes:notes,model});renderSummaryChat();};
+ const model=chatModel();summaryChatJob.model=CHAT_MODELS.find(x=>x.id===model).label;send({type:'summaryChat',requestId,course:viewerCourse(),path:S.viewer.path,text,images,imageNotes:notes,model});renderSummaryChat('question');};
 $('summaryChatText').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('summaryChatSend').click();}};
 function summaryImageBlob(data){return new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'});}
-async function summaryChatEvent(m){if(m.type==='summaryChatPartial'){if(m.requestId!==summaryChatJob?.requestId||m.path!==summaryChatJob.path)return;summaryChatJob.partial=m.text;if(S.viewer)renderSummaryChat();return;}if(m.type==='summarySelectionReady'){if(S.viewer?.path!==m.path||S.view!=='sites')return;const t=summaryThread();openSummaryChat();await addChatImage(summaryImageBlob(m.image),m.text,t);return;}if(m.type!=='summaryChatResult'||m.requestId!==summaryChatJob?.requestId||m.path!==summaryChatJob.path)return;const t=summaryThreads.get(m.path);if(t){if(m.error){const last=t.messages[t.messages.length-1];if(last&&last.role==='user')t.messages.pop();t.messages.push({role:'error',text:m.text});t.draft=summaryChatJob.text;t.attachments=summaryChatJob.attachments||[];}else t.messages.push({role:'assistant',text:m.text,provider:m.provider,model:summaryChatJob.model&&CHAT_MODELS.find(x=>x.label===summaryChatJob.model)?.p===m.provider?summaryChatJob.model:''});}summaryChatJob=null;if(S.viewer)renderSummaryChat();}
+async function summaryChatEvent(m){if(m.type==='summaryChatPartial'){if(m.requestId!==summaryChatJob?.requestId||m.path!==summaryChatJob.path)return;summaryChatJob.partial=m.text;const live=S.viewer?.path===m.path&&$('scLive');if(live)live.innerHTML=liveAnswerHtml();return;}if(m.type==='summarySelectionReady'){if(S.viewer?.path!==m.path||S.view!=='sites')return;const t=summaryThread();openSummaryChat();await addChatImage(summaryImageBlob(m.image),m.text,t);return;}if(m.type!=='summaryChatResult'||m.requestId!==summaryChatJob?.requestId||m.path!==summaryChatJob.path)return;const t=summaryThreads.get(m.path);if(t){if(m.error){const last=t.messages[t.messages.length-1];if(last&&last.role==='user')t.messages.pop();t.messages.push({role:'error',text:m.text});t.draft=summaryChatJob.text;t.attachments=summaryChatJob.attachments||[];}else t.messages.push({role:'assistant',text:m.text,provider:m.provider,other:!!m.provider&&CHAT_MODELS.find(x=>x.label===summaryChatJob.model)?.p!==m.provider});}summaryChatJob=null;if(S.viewer)renderSummaryChat();}
 let summaryChatWidth=400;
 function setSummaryChatWidth(value){summaryChatWidth=Math.max(320,Math.min(800,Number(value)||400));$('summaryWorkspace').style.setProperty('--summary-chat-width',summaryChatWidth+'px');$('summaryChatExpand').title=summaryChatWidth>=560?'הקטן':'הגדל';$('summaryChatExpand').setAttribute('aria-pressed',String(summaryChatWidth>=560));$('summaryChatResize').setAttribute('aria-valuenow',summaryChatWidth);try{localStorage.setItem('sumit-summary-chat-width',summaryChatWidth);}catch{}requestAnimationFrame(()=>placeSite(false));}
 $('summaryChatExpand').onclick=()=>setSummaryChatWidth(summaryChatWidth>=560?400:640);
@@ -91,6 +122,6 @@ function followSummaryNavigation(url){
  const sep=windows?'\\':'/',root=S.local.dir.replace(/[\\/]+$/,'')+sep;
  if(!file.toLowerCase().startsWith(root.toLowerCase())||file===S.viewer.path)return;
  const lecture=file.match(/הרצאה (\d+)/),title=lecture?'הרצאה '+lecture[1]+' · סיכום':'סיכום';
- S.viewer={path:file,title,pdf:null,lec:lecture?Number(lecture[1]):S.viewer.lec};$('viewerTitle').textContent=title;$('viewerPdf').hidden=true;renderSummaryChat();
+ S.viewer={path:file,title,pdf:null,lec:lecture?Number(lecture[1]):S.viewer.lec};$('viewerTitle').textContent=title;$('viewerPdf').hidden=true;renderSummaryChat('end');
  }catch{}
 }

@@ -152,9 +152,51 @@ partial class HitStudent
         var missing = all.Where(f => !PastDigestReady(course, f)).Select(PastName).ToList();
         return "יש גם הקלטות של הקורס משנים קודמות. הסטודנט כמעט לא למד השנה מהקלטות, ולכן הן מקור חשוב להסברים. קרא את כל התקצירים שלהן ב-\"" + SumitDir + "/past-digests\", ופתח את התמלול המלא ב-\"" + PastRecordings + "\" רק לבדיקת פרט מסוים (לפי חותמת הזמן).\n"
             + "- השתמש בהן כדי ללמד ב'סיכום הקורס' את הנושאים מאפס, במיוחד נושא שסיכום ההרצאה שלו חסר או קצר: ההסבר, הדרך לפתרון ודוגמה שנפתרה בשיעור.\n"
-            + "- אילו נושאים נכנסים לדף נקבע לפי הסמסטר הנוכחי והסילבוס. נושא שמופיע רק בהקלטה ישנה נכנס בקצרה, עם הסימון 'מהקלטה משנה קודמת, ודא שזה בחומר השנה'.\n"
-            + "- דברים שנאמרו שם על המבחן הם ראיה חלשה יותר: ציין תמיד 'נאמר בשנה קודמת' ואת שם ההקלטה, ואל תציג אותם כאילו נאמרו השנה. בסתירה, החומר של השנה קובע.\n"
-            + "- ליד הסבר שנלקח מהקלטה כתוב את שמה ואת חותמת הזמן, כדי שאפשר יהיה לחזור אליה.\n"
+            + "- אילו נושאים נכנסים לדף נקבע לפי הסמסטר הנוכחי והסילבוס. נושא שמופיע רק בהקלטה ישנה ולא נלמד השנה לא נכנס.\n"
+            + "- מה שנאמר שם על המבחן הוא ראיה חלשה יותר ממה שנאמר השנה. בסתירה, השנה קובעת.\n"
+            + "- בדף עצמו לא כותבים שההסבר בא מהקלטה, ואין בו שמות הקלטות או חותמות זמן. את המקורות רשום ב'פרופיל המרצה'.\n"
             + (missing.Count > 0 ? "- אין תקציר להקלטות: " + string.Join(", ", missing) + ". קרא את התמלולים שלהן ישירות.\n" : "");
+    }
+
+    // What the lecturer said about the exam this semester is scattered over hours of transcripts. SumIT collects those places into one
+    // helper file, so the AI that builds the exam page reads all of them instead of hoping to meet them.
+    static readonly Regex ExamTalk = new Regex("מבחן|בחינה|במועד|סביר (?:להניח|מאוד|ש)|תתרגלו|כדאי ל(?:תרגל|זכור|חזור)|שאלה (?:קלאסית|טיפוסית|נפוצה)|(?:אוהב|אוהבת|נוהג|נוהגת) לשאול|(?:לא )?נכלל בחומר|לא בחומר|חשוב (?:מאוד|לזכור)|יופיע");
+    internal static List<string> ExamTalkLines(string transcript, int budget)
+    {
+        var lines = Regex.Split(transcript ?? "", "\r?\n").Where(l => l.Trim().Length > 0).ToList();
+        var keep = new SortedSet<int>();
+        for (int i = 0; i < lines.Count; i++)
+            if (ExamTalk.IsMatch(lines[i].Replace("מבחינה", ""))) for (int k = Math.Max(0, i - 1); k <= Math.Min(lines.Count - 1, i + 2); k++) keep.Add(k);
+        var result = new List<string>(); int used = 0;
+        foreach (int i in keep)
+        {
+            string line = lines[i].Length > 700 ? lines[i].Substring(0, 700) + "…" : lines[i];
+            if (used + line.Length > budget) break;
+            used += line.Length; result.Add(line);
+        }
+        return result;
+    }
+
+    string ExamTalkInstructions(string course)
+    {
+        var sb = new System.Text.StringBuilder(); int lectures = 0;
+        for (int num = 1; num <= 40; num++)
+        {
+            string dir = Path.Combine(LectureDir(course, num), RecordingFolder);
+            if (!Directory.Exists(dir)) continue;
+            bool any = false;
+            foreach (string file in Directory.GetFiles(dir, "*" + TranscriptSuffix + ".txt"))
+            {
+                any = true;
+                try { var found = ExamTalkLines(File.ReadAllText(file), 14000); if (found.Count > 0) sb.Append("=== ").Append(LectureFolderName(num)).Append(" ===\n").Append(string.Join("\n", found)).Append("\n\n"); }
+                catch { }
+            }
+            if (any) lectures++;
+        }
+        if (lectures == 0) return "אין הקלטות מהסמסטר הזה, ולכן מה שסביר שיהיה במבחן נקבע לפי המבחנים הקודמים והתרגילים. אל תכתוב על כך בדף.\n";
+        string rel = SumitDir + "/exam-talk.txt";
+        try { Directory.CreateDirectory(Path.Combine(CourseDir(course), SumitDir)); File.WriteAllText(Path.Combine(CourseDir(course), SumitDir, "exam-talk.txt"), sb.ToString(), System.Text.Encoding.UTF8); }
+        catch { return "יש תמלולים של " + lectures + " הרצאות מהסמסטר הזה. חפש בהם מה נאמר על המבחן.\n"; }
+        return "יש תמלולים של " + lectures + " הרצאות מהסמסטר הזה. SumIT אספה מהם ל-\"" + rel + "\" את הקטעים שנראים קשורים למבחן או לחשיבות של נושא. קרא את כל הקובץ לפני שתדרג מה סביר שיהיה במבחן, הבדל בין דברי המרצה לשאלות של סטודנטים, ופתח את התמלול המלא כשקטע לא ברור.\n";
     }
 }

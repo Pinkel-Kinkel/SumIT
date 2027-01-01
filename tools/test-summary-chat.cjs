@@ -55,6 +55,18 @@ const fs=require('fs');const assert=require('assert/strict');
   const noPic=await page.evaluate(()=>sent.findLast(m=>m.type==='summaryChat'));assert.equal(noPic.images.length,0);
   await page.evaluate(m=>onMessage({type:'summaryChatResult',requestId:m.requestId,path:m.path,text:'תשובה נוספת',error:false}),noPic);
   await page.locator('#summaryChatNew').click();assert.equal(await page.evaluate(()=>summaryThread().messages.length),0);assert.equal(await page.evaluate(()=>sent.findLast(m=>m.type==='summaryChatReset').type),'summaryChatReset');
+  // While an answer is written the student never sees code, and stays where he is reading.
+  await page.locator('#summaryChatText').fill('איך פותרים?');await page.locator('#summaryChatSend').click();
+  const live=await page.evaluate(()=>{
+   const full='**צעד 1.** $P=y^2$ ועוד \\(Q\\).\n\n'+'הסבר ארוך של הצעד.\n\n'.repeat(30)+'$$\\oint_C P\\,dx$$\n\n```svg\n<svg viewBox="0 0 320 220"><line x1="20" y1="200" x2="300" y2="200" stroke="black"/></svg>\n```\n\n| א | ב |\n|---|---|\n| 1 | 2 |\n\n```latex\nx^2\n```\n\nסוף.';
+   const box=$('summaryChatMessages'),job=summaryChatJob,bad=new Set();let drawing=false,moved=0;
+   for(let i=1;i<=full.length;i+=2){const top=i>600?40:box.scrollTop;box.scrollTop=top;
+    onMessage({type:'summaryChatPartial',requestId:job.requestId,path:job.path,text:full.slice(0,i)});
+    if(i>600&&Math.abs(box.scrollTop-40)>1)moved++;drawing=drawing||!!box.querySelector('.sc-drawing');
+    const c=box.cloneNode(true);c.querySelectorAll('.katex,svg').forEach(e=>e.remove());const m=c.textContent.match(/\$|\\[a-z(]+|<svg|viewBox|```|\*\*|stroke|\|/);if(m)bad.add(m[0]);}
+   onMessage({type:'summaryChatResult',requestId:job.requestId,path:job.path,text:full,error:false});
+   return {bad:[...bad],moved,drawing,end:box.scrollTop,figure:box.querySelectorAll('.sc-figure svg').length,code:box.querySelectorAll('pre').length};});
+  assert.deepEqual(live,{bad:[],moved:0,drawing:true,end:40,figure:1,code:0});
   await page.locator('#summaryChatClose').click();
   assert.deepEqual(errors,[]);
   const selection=await browser.newPage({viewport:{width:1000,height:600}});

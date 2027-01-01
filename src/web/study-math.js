@@ -137,6 +137,7 @@
     glueToMath();
     keepHebrewBlocksRtl();
     markWideMath(); addEventListener('resize',markWideMathSoon); document.addEventListener('toggle',markWideMathSoon,true);
+    document.querySelectorAll('.wrap p').forEach(function(p){var m=p.querySelector('.sumit-math');if(m&&p.textContent.trim()===m.textContent.trim())p.classList.add('only-math');});
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
   }

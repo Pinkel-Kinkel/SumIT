@@ -1,5 +1,5 @@
 // A study page as a small book: the pages are listed on the right (overview, summary, homework); the homework is grouped by question,
-// questions that are not for this lecture are set apart, and a "not yet" note lives only on the homework page.
+// and questions that are not for this lecture are not shown at all.
 (function () {
   var NAMES = { over: 'סקירה', sum: 'הסיכום', hw: 'שיעורי בית' };
   var ICONS = { over: '', sum: '', hw: '' };
@@ -93,13 +93,35 @@
     if (el.classList.contains('notyet')) return true;
     return /לא לעשות עדיין/.test((el.textContent || '').slice(0, 200)) && /callout|alert|note|warn|err/.test(el.className || '');
   }
-  // Only a direct deferral statement identifies a deferred question. Other numbers in its explanation are not scope.
-  function deferredNumbers(el) {
-    var out = {}, explicit = el.getAttribute('data-deferred-questions');
-    if (explicit && /^\d+(?:\s*,\s*\d+)*$/.test(explicit)) { explicit.split(',').forEach(function(n){out[String(Number(n.trim()))]=true;}); return out; }
-    var text = el.textContent || '', re = /שאלה\s*(\d+)\s*(?:\([^)]{0,100}\))?\s*[:–—-]?\s*(?:לא לעשות עדיין|נדחתה|לא להרצאה הזו)/g, m;
-    while ((m = re.exec(text))) out[m[1]] = true;
-    return out;
+  // A question that waits for a later lecture only confuses here, so it is not shown: its card, the note about it and links to it go.
+  // Older pages still carry them (class notyet); the lecture that teaches the material has the full question.
+  function dropDeferred(wrap) {
+    var ids = {};
+    Array.prototype.forEach.call(wrap.querySelectorAll('details.q.notyet, details.q[data-homework-status="deferred"]'), function (q) {
+      if (q.id) ids[q.id] = true;
+      Array.prototype.forEach.call(q.querySelectorAll('[id]'), function (e) { ids[e.id] = true; });
+      q.remove();
+    });
+    Array.prototype.forEach.call(wrap.querySelectorAll('.notyet, .callout, .alert, .note, .warn'), function (e) { if (isNotYet(e) || e.classList.contains('notyet') && !e.querySelector('details.q')) e.remove(); });
+    Array.prototype.forEach.call(wrap.querySelectorAll('a[href^="#"]'), function (a) {
+      if (!ids[decodeURIComponent(a.getAttribute('href').slice(1))]) return;
+      var li = a.closest('li');
+      if (li && li.querySelectorAll('a').length === 1) li.remove(); else a.replaceWith(document.createTextNode(a.textContent));
+    });
+  }
+  // The homework page opens with what to solve and the questions. Where the files came from and how the solutions were checked
+  // is kept, closed, at the end of the page; the same remark is not repeated under every question.
+  function quietNotes(page) {
+    var notes = [], k = page.firstElementChild, unverified = page.querySelectorAll('p.unverified');
+    for (; k && !k.matches('h3,details,section:not(.card)'); k = k.nextElementSibling)
+      if (k.matches('p,.callout,.src-note,.progress') && !k.matches('.recommended,.recipe')) notes.push(k);
+    Array.prototype.forEach.call(unverified, function (e) { e.remove(); });
+    if (!page.querySelector('details.q')) return;
+    if (unverified.length) { var p = document.createElement('p'); p.textContent = 'חלק מהפתרונות בדף לא הושוו לפתרון רשמי.'; notes.push(p); }
+    if (!notes.length) return;
+    var box = document.createElement('details'), s = document.createElement('summary'); box.className = 'page-notes';
+    s.textContent = 'מקורות והערות'; box.appendChild(s); notes.forEach(function (e) { box.appendChild(e); });
+    page.insertBefore(box, page.querySelector('.pagenav'));
   }
 
 
@@ -125,6 +147,7 @@
   function build() {
     var wrap = document.querySelector('.wrap');
     if (!wrap || wrap.getAttribute('data-book')) return;
+    dropDeferred(wrap);
     var kids = Array.prototype.slice.call(wrap.children), first = -1, i;
     // A part is either a bare <h2> or a card that opens with its <h2> (<section id="must"><h2>...): newer pages are written the second way.
     function headOf(k) {
@@ -142,23 +165,21 @@
       LONG = { over: 'מה צפוי במבחן ואיך כותבים תשובה', sum: 'סיכום הקורס', hw: 'שאלות ממבחנים ומבחן תרגול' };
     }
 
-    var g = { over: [], sum: [], hw: [] }, cur = 'sum', ended = false, notyet = [], lead = [];
+    var g = { over: [], sum: [], hw: [] }, cur = 'sum', ended = false, lead = [];
     for (i = 0; i < first; i++) {
       var p = kids[i];
       if (p.tagName === 'HEADER' || p.tagName === 'NAV' || p.tagName === 'STYLE' || p.tagName === 'SCRIPT') continue;
-      if (isNotYet(p)) notyet.push(p); else lead.push(p);
+      lead.push(p);
     }
     for (i = first; i < kids.length; i++) {
       var k = kids[i];
       if (k.tagName === 'FOOTER' || k.tagName === 'SCRIPT' || k.tagName === 'STYLE') ended = true;
       if (ended) continue;
       var hk = headOf(k); if (hk) cur = kindOf(hk);
-      if (isNotYet(k)) { notyet.push(k); continue; }
       g[cur].push(k);
     }
-    var order = ['over', 'sum', 'hw'].filter(function (n) { return g[n].length > 0 || (n === 'hw' && notyet.length); });
+    var order = ['over', 'sum', 'hw'].filter(function (n) { return g[n].length > 0; });
     if (order.length < 2) { return; }
-    if (notyet.length && order.indexOf('hw') < 0) { g.hw = []; order.push('hw'); }
     wrap.setAttribute('data-book', '1');
 
     var toc = wrap.querySelector('nav.toc');
@@ -217,10 +238,6 @@
     });
     lead.forEach(function (e) { (pages.over || pages.sum).appendChild(e); });
     order.forEach(function (n) { g[n].forEach(function (e) { pages[n].appendChild(e); }); });
-    if (pages.hw && notyet.length) {
-      var title = pages.hw.querySelector('.bookpage-title');
-      notyet.slice().reverse().forEach(function (e) { e.classList.add('notyet'); pages.hw.insertBefore(e, title.nextSibling); });
-    }
     // Tabs on the right, with a number: the student sees there are pages and where he is.
     var label = document.createElement('div'); label.className = 'booklabel'; label.textContent = 'עמודים'; side.appendChild(label);
     order.forEach(function (n, ix) {
@@ -242,7 +259,7 @@
     });
 
     markReveals(main);
-    if (pages.hw) { plainFileNames(); repeatFigures(pages.hw); foldBackground(pages.hw); groupQuestions(pages.hw, notyet); }
+    if (pages.hw) { plainFileNames(); repeatFigures(pages.hw); quietNotes(pages.hw); foldBackground(pages.hw); groupQuestions(pages.hw); }
     if (pages.hw) solvedCount(pages.hw, side.querySelector('button[data-p="hw"]'));
 
     // The link in the homework the student followed to an explanation: "back" returns exactly there, not to the
@@ -313,8 +330,8 @@
         b.innerHTML = '<b></b><small></small>'; b.querySelector('b').textContent = title; b.querySelector('small').textContent = sub;
         b.onclick = function () { restoreQuestion(); show(page, true); }; paths.appendChild(b);
       }
-      if (pages.over || pages.sum) path(pages.over ? 'over' : 'sum', 'להבין את ההרצאה', 'קריאה של כ-' + mins + ' דקות, מההתחלה', true);
-      if (pages.hw) path('hw', 'ישר לתרגילים', count + ' שאלות, ולכל סוג שאלה מתכון פתרון', false);
+      if (pages.over || pages.sum) path(pages.over ? 'over' : 'sum', 'לקרוא את הסיכום', 'כ-' + mins + ' דקות', false);
+      if (pages.hw) path('hw', 'לפתור שאלות', count + ' שאלות, עם מתכון ופתרון מלא', true);
       head.appendChild(paths);
     }
     // A thin bar at the top shows how far down the page the student is.
@@ -392,16 +409,12 @@
     remember();
   }
 
-  // The homework, question by question: one block for each, the parts (א, ב, ...) inside it. A question that is not for this lecture
-  // (the lecturer said to skip it, or it needs what has not been taught yet) is set apart and says so.
-  function groupQuestions(page, notyet) {
-    var later = {};
-    notyet.forEach(function (e) { var n = deferredNumbers(e); for (var k in n) later[k] = true; });
-    var items = Array.prototype.slice.call(page.querySelectorAll('details.q')), groups = {}, any = false;
+  // The homework, question by question: one block for each, the parts (א, ב, ...) inside it. A question with one card needs no block.
+  function groupQuestions(page) {
+    var items = Array.prototype.slice.call(page.querySelectorAll('details.q')), groups = {};
     items.forEach(function (d) {
       var t = (d.querySelector('summary') || d).textContent || '', m = /שאלה\s*(\d+(?:\.\d+)*)/.exec(t), named = d.getAttribute('data-group');
       if (!m && !named) return;
-      any = true;
       var n = named || m[1], gr = groups[n];
       if (!gr) {
         gr = document.createElement('section'); gr.className = 'qgroup'; gr.dataset.question = n;
@@ -411,16 +424,15 @@
       }
       gr.appendChild(d);
     });
-    Object.keys(groups).forEach(function(n) {
-      var gr=groups[n], parts=Array.prototype.slice.call(gr.querySelectorAll('details.q'));
-      // One deferred subpart must not mark the entire question as deferred.
-      var allDeferred=parts.length && parts.every(function(d){return d.classList.contains('notyet')||d.dataset.homeworkStatus==='deferred';});
-      if(later[n] || allDeferred) { gr.classList.add('later');var badge=document.createElement('span');badge.className='qbadge';badge.textContent='לא לעשות עדיין';gr.querySelector('.qghead').appendChild(badge); }
-    });
+    Object.keys(groups).forEach(function (n) { if (groups[n].querySelectorAll('details.q').length === 1) groups[n].classList.add('single'); });
   }
 
   // A hint and a full solution look different: the class is chosen from the button's own words.
   function markReveals(root) {
+    // The heading over the hints says nothing the buttons do not say; inside the solution "איך ניגשים" opens the explanation.
+    Array.prototype.forEach.call(root.querySelectorAll('.qbody h3,.qbody h4,.qbody h5,.qbody p'), function (e) {
+      if (/^איך ניגשים:?$/.test(e.textContent.trim()) && !e.closest('details.reveal') && !e.querySelector('img,svg')) e.remove();
+    });
     var list = root.querySelectorAll('details.reveal'), i, s, t;
     for (i = 0; i < list.length; i++) {
       s = list[i].querySelector('summary'); t = s ? (s.textContent || '') : '';
@@ -430,6 +442,21 @@
   }
   // A question opens with only what is needed to try it: the question, its figure, the hints and the solution.
   // The recipe and the background between them are one tap away, instead of a page of text before the first hint.
+  // When a card only links to the recipe of its type, the recipe itself is copied in: the student reads it beside the question.
+  function recipeCopy(q, parts) {
+    if (q.querySelector('.recipe')) return null;
+    for (var i = 0; i < parts.length; i++) {
+      var links = parts[i].querySelectorAll('a[href^="#"]');
+      for (var j = 0; j < links.length; j++) {
+        var t = document.getElementById(decodeURIComponent(links[j].getAttribute('href').slice(1)));
+        var r = t && (t.classList.contains('recipe') ? t : t.closest('.recipe')); if (!r) continue;
+        var copy = r.cloneNode(true); copy.removeAttribute('id');
+        Array.prototype.forEach.call(copy.querySelectorAll('[id]'), function (e) { if (!e.closest('svg')) e.removeAttribute('id'); });
+        return copy;
+      }
+    }
+    return null;
+  }
   function foldBackground(root) {
     Array.prototype.forEach.call(root.querySelectorAll('details.q'), function (q) {
       var statement = q.querySelector('.question-statement'); if (!statement || q.querySelector('details.prep')) return;
@@ -441,9 +468,10 @@
       while (n && !(n.tagName === 'DETAILS' && n.classList.contains('reveal'))) { move.push(n); n = n.nextElementSibling; }
       if (!n) return;
       while (move.length && /^H[3-6]$/.test(move[move.length - 1].tagName)) move.pop();
+      var recipe = recipeCopy(q, move); if (recipe) move.push(recipe);
       if (move.map(function (e) { return e.textContent; }).join(' ').trim().split(/\s+/).length < 12) return;
       var fold = document.createElement('details'), s = document.createElement('summary'); fold.className = 'prep';
-      s.textContent = 'תקועים? מה צריך לדעת לשאלה הזו'; fold.appendChild(s);
+      s.textContent = move.some(function (e) { return e.matches('.recipe') || e.querySelector('.recipe'); }) ? 'המתכון: איך פותרים שאלה כזו' : 'מה צריך לדעת לשאלה הזו'; fold.appendChild(s);
       statement.parentNode.insertBefore(fold, statement.nextSibling);
       move.forEach(function (e) { fold.appendChild(e); });
     });
@@ -467,7 +495,7 @@
     if (!tab) return;
     var badge = document.createElement('span'); badge.className = 'bdone'; tab.appendChild(badge);
     function update() {
-      var all = page.querySelectorAll('details.q:not(.notyet) .done input'), n = 0, i;
+      var all = page.querySelectorAll('details.q .done input'), n = 0, i;
       for (i = 0; i < all.length; i++) if (all[i].checked) n++;
       badge.hidden = !all.length; badge.textContent = n + '/' + all.length;
       badge.classList.toggle('all', all.length > 0 && n === all.length);

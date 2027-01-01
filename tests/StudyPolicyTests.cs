@@ -34,6 +34,9 @@ class StudyPolicyTests
         string template = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "engine", "templates", "exam_topic.html"));
         Func<string, string> page = extra => "<div class='wrap'>" + string.Concat(Enumerable.Range(1, 4).Select(i => template.Replace("t-exact", "t-" + i))) + extra + "</div>";
         Check(HitStudent.ExamPageIssues(page("")).Count == 0, "the topic template passes its own check: " + string.Join("; ", HitStudent.ExamPageIssues(page(""))));
+        Check(HitStudent.ExamPageIssues(page("<section class='topic' id='t-h'><h2>גבולות</h2><p>המרצה אמר שזה יהיה במבחן</p></section>")).Any(i => i.Contains("המרצה אמר")), "what the lecturer said is not written on the exam page");
+        var talk = HitStudent.ExamTalkLines("[00:01] א: שלום לכולם\n[00:02] א: מבחינה גיאומטרית זה שטח\n[00:03] א: נקודה\n[00:04] א: עוד נקודה\n[00:05] א: ועוד\n[00:06] א: סביר להניח שזה יהיה במבחן\n[00:07] א: כי זה חוזר", 1000);
+        Check(talk.Count == 3 && talk[1].Contains("סביר להניח") && !talk.Any(l => l.Contains("גיאומטרית")), "exam talk in a transcript is collected with the lines around it");
         Check(HitStudent.ExamPageIssues(page("<section class='topic' id='practice'><h2>6. מבחן תרגול</h2><p>5 שאלות של 25 נקודות</p></section>")).Single().Contains("אין מתחתיה שאלות"), "a practice exam without questions is reported");
         Check(HitStudent.ExamPageIssues(page("<section class='topic' id='practice'><h2>מבחן תרגול</h2><h3>חלק א</h3><details class='q' id='pa-1'></details></section>")).Count == 0, "a practice exam with questions passes");
         Check(HitStudent.ExamPageIssues("<h2 id='course-summary'>סיכום</h2><p>טקסט</p>").Single().Contains("לא מחולק"), "an exam page that is not divided by topics is sent back");

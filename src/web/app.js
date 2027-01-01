@@ -143,7 +143,10 @@ function md(text) {
   const blocks = [], math = [];
   let t = esc(text).replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
     const figure = /^(svg|xml)$/i.test(lang) || /^\s*&lt;svg[\s&]/.test(code) ? safeSvg(code.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')) : '';
+    if (!figure && /^(latex|tex|math|katex)$/i.test(lang)) return /^\s*(\$\$|\\\[)/.test(code) ? code : '$$' + code.trim() + '$$';
     blocks.push(figure ? `<div class="sc-figure" dir="ltr">${figure}</div>` : `<pre>${code}</pre>`); return `\u0000${blocks.length - 1}\u0000`; });
+  // A drawing the AI sent without a code fence is still a drawing, never code on the screen.
+  t = t.replace(/&lt;svg[\s&][\s\S]*?&lt;\/svg&gt;/g, (code) => { const figure = safeSvg(code.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')); blocks.push(figure ? `<div class="sc-figure" dir="ltr">${figure}</div>` : ''); return `\u0000${blocks.length - 1}\u0000`; });
   t = t.replace(/`([^`]+)`/g, (_, code) => { blocks.push(`<code>${code}</code>`); return `\u0000${blocks.length-1}\u0000`; });
   t = t.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^$\n]+?)\$/g, (match, display, bracket, inline, dollar) => {
     const raw = display || bracket || inline || dollar;
@@ -1930,10 +1933,10 @@ function shareSummary(cloud) {
   const requestId = 'share-' + Date.now();
   S.shareJob = { requestId, path: S.viewer.path, busy: true };
   $('viewerShare').disabled = true;
-  $('viewerShareLabel').textContent = 'מכין ZIP…';
+  $('viewerShareLabel').textContent = 'מכין קובץ…';
   $('viewerShareNote').hidden = false;
   $('viewerShareNote').classList.remove('error');
-  $('viewerShareStatus').textContent = 'בחר היכן לשמור את קובץ ה־ZIP';
+  $('viewerShareStatus').textContent = 'בחר איפה לשמור את הקובץ';
   send({ type: 'shareSummary', onedrive: !!cloud, requestId, course: viewerCourse(), path: S.viewer.path, pdf: S.viewer.pdf || '', title: S.viewer.title });
 }
 $('viewerShareDismiss').onclick = () => { $('viewerShareNote').hidden = true; $('viewerShare').focus(); };
