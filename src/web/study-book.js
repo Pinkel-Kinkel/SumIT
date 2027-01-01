@@ -464,7 +464,9 @@
       var kids = Array.prototype.slice.call(statement.parentNode.children), solved = -1;
       kids.forEach(function (k, i) { if (k.tagName === 'DETAILS' && k.classList.contains('is-solution')) solved = i; });
       if (solved >= 0) kids.slice(solved + 1).forEach(function (k) { if (k.tagName !== 'DETAILS') kids[solved].appendChild(k); });
-      var move = [], n = statement.nextElementSibling;
+      // The formulas box stays first, right under the question.
+      var box = statement.parentNode.querySelector('details.formulas'); if (box) statement.parentNode.insertBefore(box, statement.nextSibling);
+      var move = [], n = (box || statement).nextElementSibling;
       while (n && !(n.tagName === 'DETAILS' && n.classList.contains('reveal'))) { move.push(n); n = n.nextElementSibling; }
       if (!n) return;
       while (move.length && /^H[3-6]$/.test(move[move.length - 1].tagName)) move.pop();
@@ -472,7 +474,7 @@
       if (move.map(function (e) { return e.textContent; }).join(' ').trim().split(/\s+/).length < 12) return;
       var fold = document.createElement('details'), s = document.createElement('summary'); fold.className = 'prep';
       s.textContent = move.some(function (e) { return e.matches('.recipe') || e.querySelector('.recipe'); }) ? 'המתכון: איך פותרים שאלה כזו' : 'מה צריך לדעת לשאלה הזו'; fold.appendChild(s);
-      statement.parentNode.insertBefore(fold, statement.nextSibling);
+      statement.parentNode.insertBefore(fold, (box || statement).nextSibling);
       move.forEach(function (e) { fold.appendChild(e); });
     });
   }

@@ -108,6 +108,22 @@
     }
   }
 
+  // A whole equation inside a Hebrew sentence is hard to read: it gets its own line, in the middle. A single symbol, a given
+  // ("m = 2 kg") and a tiny relation ("a = αR") stay in the sentence. So does a formula tied to a Hebrew prefix ("ו-$x$") or to brackets.
+  const notHere = 'table,h1,h2,h3,h4,h5,h6,summary,figcaption,figure,b,strong,a,button,label,.question-statement,.givens,.formulas,.ans,.src,nav,header';
+  function visibleLength(tex) {
+    return tex.replace(/\\(?:mathrm|text|operatorname|mathbf|vec|hat|bar|overline|dfrac|tfrac|frac|left|right|displaystyle|quad|qquad|big|Big|bigl|bigr)(?![a-zA-Z])/g, '').replace(/\\[,;:! ]/g, '').replace(/\\[a-zA-Z]+/g, 'x').replace(/[{}\s_^]/g, '').length;
+  }
+  function ownLine(tex, el, before, after) {
+    if (!/=|\\leq?(?![a-zA-Z])|\\geq?(?![a-zA-Z])|\\approx|\\Rightarrow|\\iff/.test(tex) || !/^(?:P|LI|DIV|SECTION|SPAN)$/.test(el.tagName) || !el.closest('.wrap') || el.closest(notHere)) return false;
+    const sides = tex.split('='), number = sides.length === 2 && !/[a-zA-Z\\]/.test(sides[1].replace(/\\(?:mathrm|text)\{[^{}]*\}|\\[,;:! ]|\\(?:cdot|times|circ|pi|infty|d?t?frac|sqrt)(?![a-zA-Z])/g, ''));
+    if (number && visibleLength(sides[0]) <= 4) return false;
+    const size = visibleLength(tex), tall = /\\(?:d?frac|int|sum|prod|lim|sqrt)(?![a-zA-Z])/.test(tex);
+    if (size < (tall ? 8 : 12)) return false;
+    if (/[א-ת][-־]\s*$|\(\s*$/.test(before) || /^\s*[)\]:?!\"״'׳-]/.test(after)) return false;
+    return !(size < 16 && /^\s*,?\s*ו[-־]\s*$/.test(after));
+  }
+
   function render() {
     if (!window.katex || !document.body) return;
     try { splitSteps(); } catch (_) {}
@@ -124,11 +140,20 @@
         found=true;frag.append(document.createTextNode(value.slice(last,match.index)));
         const el=document.createElement('span');el.className='sumit-math';el.dir='ltr';
         const tex=match[1]??match[2]??match[3]??match[4];
-        try { katex.render(tex,el,{displayMode:match[1]!=null||match[2]!=null,throwOnError:true,trust:false,strict:'ignore',maxExpand:1000}); }
+        const inline=match[1]==null&&match[2]==null, end=math.lastIndex; let alone=false;
+        if (inline) {
+          // The words on both sides, up to the next formula.
+          const next=value.slice(end), stop=next.search(/(?<!\\)\$|\\\(/), around=node.parentElement;
+          const words=value.slice(0,match.index).replace(/(?<!\\)\$[^$\n]+?\$/g,'');   // inside open brackets the sentence goes on
+          alone=words.lastIndexOf('(')<=words.lastIndexOf(')') && ownLine(tex,around,value.slice(last,match.index),stop<0?next:next.slice(0,stop)) && around.textContent.trim()!==match[0];
+        }
+        try { katex.render(tex,el,{displayMode:!inline||alone,throwOnError:true,trust:false,strict:'ignore',maxExpand:1000}); }
         catch (_) { el.textContent=match[0];el.title='לא ניתן להציג את הנוסחה; מוצג המקור';el.classList.add('sumit-math-error');failures++; }
         // A unit written right after the formula ("(130, 205) m") belongs to it; left outside, it jumps to the wrong side in Hebrew text.
-        if(match[1]==null&&match[2]==null){const u=/^[  ]?(?:m\/s²|m\/s\^2|m\/s|km\/h|cm|mm|km|kg|m|s|N|J|W|Hz|g)(?![A-Za-z0-9])/.exec(value.slice(math.lastIndex));
-          if(u){el.append(document.createTextNode(u[0]));math.lastIndex+=u[0].length;}}
+        if(inline){const u=/^[  ]?(?:m\/s²|m\/s\^2|m\/s|km\/h|cm|mm|km|kg|m|s|N|J|W|Hz|g)(?![A-Za-z0-9])/.exec(value.slice(math.lastIndex));
+          if(u&&!alone){el.append(document.createTextNode(u[0]));math.lastIndex+=u[0].length;}}
+        // The line ends after the equation, so its comma or full stop is not left at the head of the next line.
+        if(alone&&el.querySelector('.katex-display')){el.classList.add('own-line');const mark=/^\s*[.,;](?!\d)\s*/.exec(value.slice(math.lastIndex));if(mark)math.lastIndex+=mark[0].length;}
         frag.append(el);last=math.lastIndex;
       }
       if(found){frag.append(document.createTextNode(value.slice(last)));node.replaceWith(frag);}

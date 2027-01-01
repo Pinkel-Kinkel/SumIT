@@ -1061,6 +1061,7 @@ partial class HitStudent
                 if (File.Exists(prepPage)) ShareFiguresInPage(prepPage);
             }
         }
+        result = await EnsureFormulas(key, course, prepPage, result, status);
         if (!result.Error) { try { PrepareStudyPage(prepPage); } catch { } }   // the page renders its formulas and opens inside the app
         bool noPractice = !result.Error && File.Exists(prepPage) && PracticeExamIsEmpty(File.ReadAllText(prepPage));
         SaveExamBuild(course, result.Error ? "failed" : "done", before, recordings, result.Error ? (Stopped(key) ? "נעצר לבקשתך" : result.Text) : "");

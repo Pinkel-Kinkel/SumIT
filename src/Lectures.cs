@@ -433,6 +433,7 @@ return out.length?'השיעורים לפי מיקומם במערכת (יום ו�
         CloseSitePopup();   // the portal's window lies over the page and would hide the summary
         PlaceSite(m);
         site.CoreWebView2.Navigate(new Uri(full).AbsoluteUri);
+        if (ext == ".html") SendFormulaState(full);
         sitePanel.Visible = true;
         sitePanel.BringToFront();
     }

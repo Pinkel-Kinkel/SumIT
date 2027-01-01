@@ -493,3 +493,23 @@ img[data-ink-copy]{display:none!important}
   :root:not([data-theme="light"]) img[data-ink-copy]{display:block!important;background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
   :root:not([data-theme="light"]) img[data-paper]{display:none!important}
 }
+
+/* "Formulas for this question": name, formula, what every symbol means, and whether the exam sheet has it */
+.formulas .flist{list-style:none;margin:6px 0 0!important;padding:0!important}
+.formulas .flist>li{margin:0!important;padding:14px 0;border-top:1px solid var(--line);line-height:1.8}
+.formulas .flist p{margin:0!important}
+.formulas .flist .fname{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.formulas .flist .fline{direction:ltr;text-align:center;overflow-x:auto;overflow-y:hidden;padding:4px 0}
+.formulas .flist .fline .katex-display{margin:8px 0}
+.formulas .fsays{max-width:76ch}
+.formulas .insheet,.formulas .notsheet{font-size:.88em;color:var(--muted)}
+.formulas .notsheet{color:var(--gold);font-weight:650}
+.formulas .fsource{margin:0!important;padding-top:10px;border-top:1px solid var(--line);font-size:.88em;color:var(--muted)}
+.formulas+h4:has(+details.reveal){display:none}
+.formulas .fsigns{list-style:none;margin:8px 0 0!important;padding:0!important;display:grid;gap:2px 24px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.formulas .fsigns li{display:flex;gap:10px;align-items:baseline;margin:0!important;line-height:1.7;color:var(--muted);font-size:.95em}
+.formulas .fsigns .fsign{flex:none;min-width:34px;text-align:center;color:var(--text);direction:ltr}
+
+/* A whole equation taken out of a sentence: its own line, in the middle, with room around it */
+.sumit-math.own-line{display:block;text-align:center;margin:10px 0;max-width:100%;text-indent:0}
+.sumit-math.own-line .katex-display{margin:0}

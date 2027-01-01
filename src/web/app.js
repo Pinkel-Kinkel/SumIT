@@ -1917,10 +1917,13 @@ function openViewer(path, title, pdf, lec, course) {
   $('portalHint').hidden = true;
   $('viewerTitle').textContent = title;
   $('viewerPdf').hidden = !pdf;
+  $('viewerFormulas').hidden = true;
   show('sites');
 }
 $('viewerBack').onclick = () => { S.viewer = null; show(S.course ? 'course' : 'courses'); };
 // The Gemini-only summary chat is connected in summary-chat.js.
+// A summary from before the formula boxes: one click adds them, nothing else in the page changes.
+$('viewerFormulas').onclick = () => S.viewer && send({ type: 'addFormulas', course: viewerCourse(), path: S.viewer.path });
 $('viewerPdf').onclick = () => S.viewer && S.viewer.pdf && send({ type: 'openPath', path: S.viewer.pdf });
 // "Share" opens a small menu: a ZIP file, or the shared OneDrive folder.
 $('viewerShare').onclick = (e) => { e.stopPropagation(); if (!S.viewer || !S.course || S.shareJob?.busy) return; $('viewerShareMenu').hidden = !$('viewerShareMenu').hidden; };
@@ -2431,7 +2434,7 @@ function onMessage(m) {
         // Plain steps while it works; at the end just "ready" - the AI's own notes aren't for the student.
         if (log && m.busy) { log.innerHTML = '<div class="phase now">מתחיל...</div>'; log.classList.add('show'); }
         if (log && !m.busy) { log.querySelectorAll('.phase').forEach(p => p.classList.remove('now')); log.append(h(`<div class="phase ${m.error ? 'bad' : 'done'}">${m.error ? 'לא הצליח. אפשר לנסות שוב.' : 'מוכן ✓'}</div>`)); }
-      } else if (!m.busy && !m.error && parts[0] !== 'past') toast(parts[0] === 'info' ? 'המידע על הקורס מוכן' : 'ההכנה למבחן מוכנה');
+      } else if (!m.busy && !m.error && parts[0] !== 'past' && parts[0] !== 'formulas') toast(parts[0] === 'info' ? 'המידע על הקורס מוכן' : 'ההכנה למבחן מוכנה');
       restoreCourseRuntime(); if (S.tab === 'info') renderInfo(); if (S.tab === 'exams') renderExams();
       break;
     }
@@ -2516,6 +2519,7 @@ function onMessage(m) {
       break;
     }
     case 'academicCalendar': S.academic = m.data; if (S.view === 'course') renderLectures(); break;
+    case 'formulaState': if (S.viewer && m.path.replace(/\//g, '\\').toLowerCase() === S.viewer.path.replace(/\//g, '\\').toLowerCase()) { const b = $('viewerFormulas'); b.hidden = !m.state; b.disabled = m.state === 'busy'; b.textContent = m.state === 'busy' ? 'מוסיף נוסחאות…' : 'להוסיף נוסחאות לשאלות'; } break;
     case 'viewFailed': toast(m.text, { error: true }); if (!isRemote() && S.viewer && S.viewer.path === m.path && S.view === 'sites') { S.viewer = null; show(S.course ? 'course' : 'courses'); } break;
     case 'siteNav': followSummaryNavigation(m.url); { const onPortal = (instTechnion() ? /cheesefork\.cf/i : /webrashim\.hit\.ac\.il/i).test(m.url || ''); if (document.getElementById('portalHint').hidden === onPortal) { $('portalHint').hidden = !onPortal; requestAnimationFrame(() => placeSite(false)); } } { const oneFile = /\/pluginfile\.php\//i.test(m.url || ''); $('siteGetAllText').textContent = oneFile ? 'הורד את הקובץ לכאן' : 'הורד את כל הקבצים כאן'; $('siteGetAll').title = oneFile ? 'מוריד את הקובץ הפתוח אל הקורס והתיקייה שנבחרו' : 'מוריד את כל הקבצים שבתיקייה או בדף הפתוח (Moodle או CS24) אל הקורס והתיקייה שנבחרו'; } $('siteUrl').textContent = m.url || ''; $('siteBack').disabled = !m.canBack; $('siteForward').disabled = !m.canForward; break;
     case 'timetable': S.timetable = m.data; renderTimetable(); if (S.view === 'home') renderHome(); if (S.view === 'course' && S.course) renderCourseHeader(); break;
