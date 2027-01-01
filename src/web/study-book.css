@@ -486,3 +486,10 @@ body,.wrap h1,.wrap h2,.wrap h3,.wrap h4{font-family:"Segoe UI",Arial,sans-serif
 .wrap .book-path.primary small{color:#dfe8ff!important}
 .wrap .approach p{margin:4px 0}.wrap .approach ol{margin:6px 0 0;padding-inline-start:22px}.wrap .approach li{margin:4px 0}
 #start .cases{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+
+/* A drawing from the sheet: ink alone on the dark page, the sheet itself on a light page and on paper. */
+img[data-ink-copy]{display:none!important}
+@media screen{
+  :root:not([data-theme="light"]) img[data-ink-copy]{display:block!important;background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
+  :root:not([data-theme="light"]) img[data-paper]{display:none!important}
+}

@@ -490,6 +490,47 @@
       statement.insertBefore(copy, statement.querySelector('.question-source'));
     });
   }
+  // A drawing cut out of the exercise sheet is black ink on white paper, a glaring box on the dark page. For the dark theme the
+  // same drawing is shown as ink alone: the paper becomes transparent, black turns light and colours stay. Every line stays where
+  // the lecturer drew it. A photo, or a screenshot of a program, is not ink on paper and stays as it is.
+  function inkOnly(img) {
+    var w = img.naturalWidth, h = img.naturalHeight; if (!w || !h || w * h > 12e6) return null;
+    var k = Math.max(1, Math.min(3, Math.round(1300 / w))), c = document.createElement('canvas'), g, d, p, i, x, y;
+    c.width = w * k; c.height = h * k; g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    d = g.getImageData(0, 0, c.width, c.height); p = d.data;
+    var paper = 0, edge = 0, edgePaper = 0, all = c.width * c.height, tones = [];
+    for (i = 0; i < 16; i++) tones[i] = 0;
+    for (i = 0, y = 0; y < c.height; y++) for (x = 0; x < c.width; x++, i += 4) {
+      var white = Math.min(p[i], p[i + 1], p[i + 2]) > 232, rim = x < k * 2 || y < k * 2 || x >= c.width - k * 2 || y >= c.height - k * 2;
+      if (white) paper++; else tones[Math.min(p[i], p[i + 1], p[i + 2]) >> 4]++; if (rim) { edge++; if (white) edgePaper++; }
+    }
+    // Mostly paper; or a drawing with a large area in one flat grey.
+    tones.sort(function (m, n) { return n - m; });
+    if (edgePaper / edge < 0.75 || paper / all < 0.6 && (paper / all < 0.25 || (paper + tones[0] + tones[1]) / all < 0.85)) return null;
+    for (i = 0; i < p.length; i += 4) {
+      var lo = Math.min(p[i], p[i + 1], p[i + 2]), hi = Math.max(p[i], p[i + 1], p[i + 2]), a = 1 - lo / 255;
+      if (a < 0.06) { p[i + 3] = 0; continue; }
+      if (hi - lo < 40) { p[i] = 232; p[i + 1] = 235; p[i + 2] = 243; }
+      else for (var j = 0; j < 3; j++) { var v = (p[i + j] - (1 - a) * 255) / a; p[i + j] = Math.round(Math.max(0, v) * 0.6 + 255 * 0.4); }
+      p[i + 3] = Math.round(255 * Math.min(1, (a - 0.06) / 0.74));
+    }
+    g.putImageData(d, 0, 0); return c.toDataURL('image/png');
+  }
+  function inkFigures(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('figure img'), function (img) {
+      var figure = img.closest('figure');
+      if (img.hasAttribute('data-ink-copy') || figure.classList.contains('screen') && !figure.classList.contains('source-figure')) return;
+      function make() {
+        if (img.hasAttribute('data-paper')) return;
+        var src = null; try { src = inkOnly(img); } catch (e) { }   // a picture from another file cannot be read: it stays as it is
+        if (!src) return;
+        var copy = img.cloneNode(false); copy.src = src; copy.removeAttribute('id'); copy.removeAttribute('loading'); clearInk(copy); copy.setAttribute('data-ink-copy', '');
+        img.setAttribute('data-paper', ''); img.parentNode.insertBefore(copy, img.nextSibling);
+      }
+      if (img.complete && img.naturalWidth) make(); else img.addEventListener('load', make, { once: true });
+    });
+  }
   // How many homework questions the student marked as solved, shown on the homework tab (the page saves the marks itself).
   function solvedCount(page, tab) {
     if (!tab) return;
@@ -515,6 +556,6 @@
       t.parentNode.insertBefore(w, t); w.appendChild(t);
     }
   }
-  function start() { stripEmoji(); try { wrapTables(); } catch (e) { } build(); try { fixContrast(); } catch (e) { } if (!document.querySelector('.booktheme') && document.body) themeButton(null); }
+  function start() { stripEmoji(); try { wrapTables(); } catch (e) { } build(); try { fixContrast(); } catch (e) { } try { inkFigures(document); } catch (e) { } if (!document.querySelector('.booktheme') && document.body) themeButton(null); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
