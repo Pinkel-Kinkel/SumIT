@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.113";
+    public const string Version = "1.0.114";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -116,6 +116,7 @@ partial class HitStudent : Form
         Controls.Add(ui);
         Controls.Add(sitePanel);
         ui.BringToFront();
+        ui.SizeChanged += delegate { if (waitingPlace != null && CanPlaceSite()) PlaceSite(waitingPlace); };
 
         // --rebuild "course|N" ...: rebuilds those lecture summaries with the current method, in the background, then exits.
         for (int a = Array.IndexOf(args, "--rebuild") + 1; a > 0 && a < args.Length && !args[a].StartsWith("--"); a++) rebuildJobs.Add(args[a]);
@@ -671,7 +672,7 @@ partial class HitStudent : Form
             case "showSite": ShowSite(m); break;
             case "placeSite": PlaceSite(m); break;
             case "hideSite": sitePanel.Visible = false; break;
-            case "revealSite": if (sitePanel.Width > 10) sitePanel.Visible = true; break;   // after a dialog over the site closed
+            case "revealSite": sitePanel.Visible = true; break;   // after a dialog over the site closed
             case "siteNavigate": { string go = Str(m, "url"); if (IsMoodleUrl(go) && site != null && site.CoreWebView2 != null && (site.Source == null || site.Source.ToString() != go)) site.CoreWebView2.Navigate(go); break; }
             case "siteAction": SiteAction(Str(m, "action")); break;
             case "setDownloadTarget":
@@ -1001,8 +1002,16 @@ partial class HitStudent : Form
         }
     }
 
+    // A place that arrived while the window was minimized. It is used as soon as the window has a size again.
+    Dictionary<string, object> waitingPlace;
+    bool CanPlaceSite() { return ui.ClientSize.Width > 0; }
+
     void PlaceSite(Dictionary<string, object> m)
     {
+        // A minimized window is 0 wide: placed now, the summary would shrink to a dot, and since the page's own size does not
+        // change when the window comes back, nothing would place it again (only the loading circle would be left).
+        if (!CanPlaceSite()) { waitingPlace = m; return; }
+        waitingPlace = null;
         // The page reports the box (in CSS pixels) where the site should appear; scale it to window pixels.
         double vw = Convert.ToDouble(m["vw"]);
         if (vw > 0) siteScale = ui.ClientSize.Width / vw;
