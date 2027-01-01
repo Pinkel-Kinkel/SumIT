@@ -173,6 +173,7 @@ partial class HitStudent
     async Task<AiResult> EnsureCompleteQuestions(string key, string course, int num, AiResult result, Action<string> status)
     {
         result = await CompleteQuestions(key, course, num, result, status);
+        result = await EnsureNoRepeatedParts(key, course, StudyPagePath(course, num), result, status);
         return await EnsureFormulas(key, course, StudyPagePath(course, num), result, status);
     }
 

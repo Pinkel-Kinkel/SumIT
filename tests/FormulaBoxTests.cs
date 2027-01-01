@@ -81,6 +81,19 @@ partial class HitStudent
             meta["noFormulaSheet"] = true; app.SaveMeta("קורס", meta);
             check("an exam without a sheet", app.FormulaSheetOf("קורס") == "" && app.FormulaSheetContext("קורס").Contains("אין דף נוסחאות במבחן"));
             check("a sheet text is checked", SheetTextProblem("$a$ $b$ $c$") == "" && SheetTextProblem("$a$ $b$") != "" && SheetTextProblem("$a$ $b$ $c$ $") != "");
+            // A part that works out again what an earlier part found.
+            Func<string, string, string, string> part = (id, title, body) => "<details class=\"q\" id=\"" + id + "\"><summary>" + title + "</summary><div class=\"qbody\"><details class=\"reveal\"><summary>רמז 1</summary><p>x</p></details><details class=\"reveal\"><summary>פתרון מלא</summary>" + body + "</details></div></details>";
+            string first = part("a1", "שאלה 9.3(א): מתיחות", "<div class=\"step\"><p>$Mg-T=Ma$</p><p>$T=\\tfrac12Ma$</p><p>$Mg=\\tfrac32Ma$, ולכן $a=\\tfrac23g$</p><div class=\"result\">$T=\\dfrac{Mg}{3}$</div></div>");
+            string again = "<div class=\"step\"><p>ניוטון: $Mg-T=Ma$. מומנט: $TR=\\tfrac12MR^2\\alpha$. מהמומנט: $T=\\tfrac12Ma$ ולכן $a=\\tfrac23g$.</p></div><div class=\"step\"><p>$\\alpha=\\dfrac aR$</p><div class=\"result\">$\\alpha=\\dfrac{2g}{3R}$</div></div><figure id=\"f\"><svg></svg></figure>";
+            string shortPart = "<p><b>מסעיף א:</b> $a=\\tfrac23g$.</p><div class=\"step\"><p>$$\\alpha=\\dfrac aR$$</p><div class=\"result\">$\\alpha=\\dfrac{2g}{3R}$</div></div>[[figure 1]]";
+            string doubled = first + part("a2", "שאלה 9.3(ב): תאוצה זוויתית", again) + part("b1", "שאלה 9.4(א): אחרת", again);
+            check("a repeated computation is found, only inside its question", string.Join(",", RepeatedParts(doubled).Keys) == "a2");
+            check("a part that says where the value came from is fine", RepeatedParts(first + part("a2", "שאלה 9.3(ב): x", shortPart.Replace("[[figure 1]]", ""))).Count == 0);
+            check("a good rewrite passes", RewrittenPartProblem(again, shortPart) == "");
+            check("bad rewrites do not", new[] { "", shortPart.Replace("3R", "5R"), shortPart + "<script>x</script>", shortPart.Replace("</p>", ""), shortPart.Replace("[[figure 1]]", ""), shortPart + "$", again.Replace("<figure id=\"f\"><svg></svg></figure>", "[[figure 1]] עוד ועוד") }.All(b => RewrittenPartProblem(again, b) != ""));
+            string fixedPage = doubled; int applied = ApplyRewrittenParts(ref fixedPage, new Dictionary<string, object> { { "a2", shortPart }, { "b1", shortPart }, { "a1", 5 } }, new[] { "a2" });
+            check("it goes in, with its drawing, and nothing else changes", applied == 1 && RepeatedParts(fixedPage).Count == 0 && fixedPage.StartsWith(first) && fixedPage.EndsWith(part("b1", "שאלה 9.4(א): אחרת", again)) && fixedPage.Contains("<svg></svg></figure>\n</details></div></details>"));
+            if (args.Length > 0) foreach (string real in args) { var hits = RepeatedParts(File.ReadAllText(real)); Console.WriteLine(PartCards(File.ReadAllText(real)).Count + " parts, " + hits.Count + " repeated: " + string.Join(" | ", hits.Select(h => h.Key + " " + h.Value))); }
             check("the course of a page", app.CourseOfPage(page) == "קורס" && app.CourseOfPage("C:\\x\\y.html") == null);
         }
         finally { try { Directory.Delete(root, true); } catch { } }
