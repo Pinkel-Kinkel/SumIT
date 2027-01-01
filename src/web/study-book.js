@@ -523,6 +523,9 @@
       if (img.hasAttribute('data-ink-copy') || figure.classList.contains('screen') && !figure.classList.contains('source-figure')) return;
       function make() {
         if (img.hasAttribute('data-paper')) return;
+        // One comfortable size for every drawing, whatever the resolution it was cut in: the question and its figure fit on one screen.
+        var ratio = img.naturalWidth / img.naturalHeight, width = Math.min(img.naturalWidth, 520, 440 * ratio, Math.sqrt(140000 * ratio));
+        if (figure.classList.contains('source-figure') && width) { img.style.width = Math.round(width) + 'px'; img.style.marginInline = 'auto'; }
         var src = null; try { src = inkOnly(img); } catch (e) { }   // a picture from another file cannot be read: it stays as it is
         if (!src) return;
         var copy = img.cloneNode(false); copy.src = src; copy.removeAttribute('id'); copy.removeAttribute('loading'); clearInk(copy); copy.setAttribute('data-ink-copy', '');
