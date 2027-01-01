@@ -58,7 +58,7 @@ partial class HitStudent
         // The file on disk, through the app.
         string root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data-" + Guid.NewGuid().ToString("N"));
         var app = (HitStudent)FormatterServices.GetUninitializedObject(typeof(HitStudent));
-        typeof(HitStudent).GetField("settings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(app, new Dictionary<string, object> { { "studyRoot", root } });
+        typeof(HitStudent).GetField("settings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(app, new Dictionary<string, object> { { "studyRoot", root } }); typeof(HitStudent).GetField("json", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(app, js);
         try
         {
             string page = app.StudyPagePath("קורס", 3); Directory.CreateDirectory(Path.GetDirectoryName(page)); File.WriteAllText(page, html);
@@ -69,6 +69,18 @@ partial class HitStudent
             string exams = Path.Combine(app.CourseDir("קורס"), Exams, "CS24"); Directory.CreateDirectory(exams);
             File.WriteAllText(Path.Combine(exams, "דף נוסחאות.pdf"), "x"); File.WriteAllText(Path.Combine(exams, "..", "Formulas_new.pdf"), "x"); File.WriteAllText(Path.Combine(exams, "..", "מבחן.pdf"), "x");
             check("formula sheets are found, the course's own first", string.Join("|", app.FormulaSheets("קורס").Select(Path.GetFileName)) == "Formulas_new.pdf|דף נוסחאות.pdf");
+            // The sheet of the course: found, read once, replaced, or declared as missing.
+            check("the right sheet is chosen", BestFormulaSheet(new[] { "מבחנים/CS24/דף נוסחאות למבחן סוף.pdf", "מבחנים/Special Formulas_new.pdf", "מבחנים/ODE2020_C_A_with_formulae.pdf", "הרצאות/Lecture10 Laplace formulas.pdf", "מבחנים/Formulas_new.pdf" }) == "מבחנים/Formulas_new.pdf" && BestFormulaSheet(new string[0]) == "");
+            string sheet = app.FormulaSheetOf("קורס"), text = Path.Combine(app.CourseDir("קורס"), SheetTextRel); Directory.CreateDirectory(Path.GetDirectoryName(text));
+            check("a sheet that was not read yet", sheet == "מבחנים/Formulas_new.pdf" && app.FormulaSheetText("קורס") == "" && app.FormulaSheetForChat("קורס").Contains("עוד לא נקרא"));
+            File.WriteAllText(text, SheetMark(Path.Combine(app.CourseDir("קורס"), sheet)) + "\n$F=ma$");
+            check("its text goes to the chat, its path to the writer", app.FormulaSheetForChat("קורס").Contains("$F=ma$") && app.FormulaSheetContext("קורס").Contains(sheet) && app.FormulaInstructions("קורס", page).Contains(sheet));
+            var meta = app.LoadMeta("קורס"); meta["formulaSheet"] = "מבחנים/CS24/דף נוסחאות.pdf"; app.SaveMeta("קורס", meta);
+            check("another sheet: the old text is not used", app.FormulaSheetOf("קורס").EndsWith("CS24/דף נוסחאות.pdf") && app.FormulaSheetText("קורס") == "");
+            meta["formulaSheet"] = "../x.pdf"; app.SaveMeta("קורס", meta); check("only inside the course", app.FormulaSheetOf("קורס") == "מבחנים/Formulas_new.pdf");
+            meta["noFormulaSheet"] = true; app.SaveMeta("קורס", meta);
+            check("an exam without a sheet", app.FormulaSheetOf("קורס") == "" && app.FormulaSheetContext("קורס").Contains("אין דף נוסחאות במבחן"));
+            check("a sheet text is checked", SheetTextProblem("$a$ $b$ $c$") == "" && SheetTextProblem("$a$ $b$") != "" && SheetTextProblem("$a$ $b$ $c$ $") != "");
             check("the course of a page", app.CourseOfPage(page) == "קורס" && app.CourseOfPage("C:\\x\\y.html") == null);
         }
         finally { try { Directory.Delete(root, true); } catch { } }

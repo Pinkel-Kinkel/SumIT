@@ -876,6 +876,7 @@ partial class HitStudent
             sb.Append("\n\"" + PastRecordings + "\" = תמלולי הקלטות של הקורס משנים קודמות: עזר להסבר בלבד, לא מה שנאמר בסמסטר הזה.");
         if (File.Exists(Path.Combine(CourseDir(course), LecturerProfile)))
             sb.Append("\nיש קובץ \"" + LecturerProfile + "\" שמתאר איך המרצה חושב ובוחן - קרא אותו והשתמש בו.");
+        sb.Append(FormulaSheetContext(course));
         sb.Append("\nתאריכי מטלות: השתמש רק במועד מפורש מהמשתמש או מהמקור. תאריך הרצאה אינו מועד הגשה. ללא מקור כתוב שלא ידוע, ואל תנחש לפי מספר שבוע.\nההרצאות שהסטודנט הגדיר: ").Append(json.Serialize(meta.ContainsKey("lectures") ? meta["lectures"] : new object[0]));
         return sb.ToString();
     }
@@ -1011,6 +1012,7 @@ partial class HitStudent
         Action<string> status = s => Send(new { type = "courseStatus", course = course, text = s, busy = true });
         string prepPage = ExamPageFile(course);
         bool ignored; aiStopped.TryRemove(StopKey(key), out ignored); aiStopped.TryRemove(StopKey("past|" + course), out ignored);   // a stop belongs to the previous build
+        await ReadFormulaSheet(course, status);
         try { PrepareStudyPage(prepPage); } catch { }   // opening the old page during the build then changes nothing in it
         string before = PageHash(prepPage);
         SaveExamBuild(course, "building", before, 0, "");
@@ -1144,6 +1146,7 @@ partial class HitStudent
         Action<string, string> say = (role, t) => Send(new { type = "chat", course = course, scope = scope, role = role, text = t });
         Action done = () => Send(new { type = "chatDone", course = course, scope = scope });
         if (aiRuns.ContainsKey(key) || text.Trim().Length == 0) return;
+        var sheetRead = ReadFormulaSheet(course, s => { });   // for the next questions; this one does not wait for it
         bool helperConnected = HelperOrder().Count > 0;
         if (!helperConnected && !AiReadyOrSay(t => { say("error", t); done(); })) return;
 

@@ -182,7 +182,8 @@ partial class HitStudent
         string pdf = null, warning = "";
         try
         {
-            result = await CourseTask(key, course, s => { phaseText = s; SectionStatus(course, num, s, true, false); }, prompt);
+            await ReadFormulaSheet(course, s => { phaseText = s; SectionStatus(course, num, s, true, false); });
+            result = Stopped(key) ? new AiResult { Error = true } : await CourseTask(key, course, s => { phaseText = s; SectionStatus(course, num, s, true, false); }, prompt);
             if (!result.Error && !Stopped(key) && File.Exists(StudyPagePath(course, num)))
             {
                 var authorMeta = LoadMeta(course);

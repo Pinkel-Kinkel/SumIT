@@ -482,6 +482,7 @@ body,.wrap h1,.wrap h2,.wrap h3,.wrap h4{font-family:"Segoe UI",Arial,sans-serif
 .wrap[data-book] :is(.rec,.newq,.qlabel,.tag,.pattern){background:none;color:var(--muted);padding:0;margin-inline-start:8px;font-weight:500}
 /* a formula that stands alone in a paragraph sits in the middle, like every other formula */
 .wrap p.only-math{text-align:center;direction:ltr}
+li.math-item{direction:rtl;unicode-bidi:isolate!important;text-align:start}
 /* white text needs a deeper blue than links do */
 .wrap .reveal.is-solution>summary,.wrap .book-path.primary,.wrap .pagenav button{background:#2b5fd0;border-color:#2b5fd0;color:#fff!important}
 .wrap .book-path.primary small{color:#dfe8ff!important}

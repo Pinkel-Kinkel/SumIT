@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.110";
+    public const string Version = "1.0.111";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -644,6 +644,7 @@ partial class HitStudent : Form
             case "summaryChat": AskSummary(m); break;
             case "flashcards": MakeFlashcards(m); break;
             case "addFormulas": AddFormulas(m); break;
+            case "formulaSheet": SetFormulaSheet(course, Str(m, "action")); break;
             case "rateCard": RateCard(m); break;
             case "resetLearningNeeds": ResetLearningNeeds(m); break;
             case "summaryChatReset": try { summaryChats.Remove(CheckedSummaryPath(m)); } catch { } break;

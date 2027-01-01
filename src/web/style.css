@@ -2228,3 +2228,9 @@ html.remote .set-nav a { padding: 8px 14px; }
   .org-dialog { padding: 16px; }
   .org-undo-last { margin-inline-start: 0; }
 }
+
+/* The exam formula sheet of the course */
+.sheet-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin: 0 0 14px; }
+.sheet-bar .grow { flex: 1 1 220px; min-width: 0; }
+.sheet-bar .muted { font-size: 13px; overflow-wrap: anywhere; }
+.sheet-bar.missing { border-color: var(--accent); }

@@ -36,7 +36,7 @@ partial class HitStudent
     {
         string root = CourseDir(course);
         var found = new List<string>();
-        foreach (string dir in new[] { Path.Combine(root, Exams), Path.Combine(root, SumitDir, "discovery"), Path.Combine(root, "הרצאות") })
+        foreach (string dir in new[] { Path.Combine(root, SheetFolder), Path.Combine(root, Exams), Path.Combine(root, SumitDir, "discovery"), Path.Combine(root, "הרצאות") })
         {
             if (!Directory.Exists(dir)) continue;
             try
@@ -52,11 +52,15 @@ partial class HitStudent
 
     string FormulaInstructions(string course, string page)
     {
-        var sheets = FormulaSheets(course);
+        string chosen = FormulaSheetOf(course);
+        bool none = Bool(LoadMeta(course), "noFormulaSheet");
+        var sheets = none ? new List<string>() : FormulaSheets(course);
         return "כתוב את הקובץ \"" + FormulaFileRel(page) + "\" (JSON תקין ב-UTF-8, צור את התיקייה אם צריך). האפליקציה בונה ממנו בכל שאלה כפתור 'נוסחאות לשאלה'; אל תוסיף כפתור כזה בדף בעצמך.\n"
             + "מבנה: {\"sheet\":\"שם הקובץ של דף הנוסחאות, או ריק אם אין\",\"questions\":{\"<id של details.q>\":[{\"name\":\"...\",\"f\":\"\\\\sum \\\\tau = I\\\\alpha\",\"says\":\"...\",\"symbols\":[{\"s\":\"I\",\"is\":\"...\"}],\"sheet\":true}]}}\n"
             + FormulaRules
-            + (sheets.Count == 0
+            + (none ? "במבחן בקורס הזה אין דף נוסחאות: השאר את \"sheet\" הראשי ריק.\n"
+                : chosen.Length > 0 ? "דף הנוסחאות של המבחן הוא \"" + chosen + "\". " + "התוכן שלו כטקסט: \"" + SheetTextRel + "\". קרא אותו ולפיו קבע sheet. אם הקובץ לא קיים, פתח את הדף כתמונות (scripts/render.py) וקרא נוסחה אחר נוסחה, כי הטקסט של נוסחאות ב-PDF יוצא משובש.\n"
+                : sheets.Count == 0
                 ? "לא נמצא בקורס קובץ של דף נוסחאות. אם גם במידע על הקורס אין כזה, השאר את \"sheet\" הראשי ריק ואל תנחש מה יש בדף.\n"
                 : "קבצים שאולי הם דף הנוסחאות של המבחן: " + string.Join(", ", sheets.Select(s => "\"" + s + "\"")) + ". בחר את הדף שכל סטודנט מקבל במבחן של המרצה הזה: קודם דף מה-Moodle של הקורס, ורק אם אין, דף מ-CS24. דף מורחב או Special הוא לזכאים בלבד ולא נחשב. פתח אותו כתמונות (scripts/render.py) וקרא נוסחה אחר נוסחה, כי הטקסט של נוסחאות ב-PDF יוצא משובש.\n");
     }
@@ -235,6 +239,7 @@ partial class HitStudent
             if (SummaryBeingWritten(page) || aiRuns.ContainsKey("exam|" + course)) { Toast("הדף הזה נכתב עכשיו. נסה שוב כשהוא יסתיים.", true); return; }
             if (!AiReadyOrSay(t => Toast(t, true))) return;
             Send(new { type = "formulaState", path = page, state = "busy" });
+            await ReadFormulaSheet(course, s => { });
             int missing = QuestionsWithoutFormulas(File.ReadAllText(page, Encoding.UTF8)).Count;
             var answer = await AskForFormulas(key, course, page, s => { });
             int left = QuestionsWithoutFormulas(File.ReadAllText(page, Encoding.UTF8)).Count;

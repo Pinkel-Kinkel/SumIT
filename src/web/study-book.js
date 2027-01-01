@@ -515,6 +515,11 @@
       var extra = Array.prototype.filter.call(sol.querySelectorAll('.approach,.lect,.howwrite,.unverified,.takeaway,.step'), function (e) {
         return !e.matches('.step') ? !e.closest('.step') : checks.indexOf(e) >= 0 && !e.querySelector('.ans,.result,.boxed');
       });
+      // A check written as plain paragraphs folds too, up to the next step or result.
+      Array.prototype.forEach.call(sol.querySelectorAll('p'), function (p) {
+        if (!/^\s*(בדיקה|בדיקת)[\s:.]/.test(p.textContent) || !p.querySelector('b,strong') || extra.some(function (e) { return e.contains(p); })) return;
+        for (var e = p; e && !e.matches('.step,.givens,.ans,.result,.boxed,details,h3,h4,h5') && !e.querySelector('.ans,.result,.boxed'); e = e.nextElementSibling) if (extra.indexOf(e) < 0) extra.push(e);
+      });
       if (!extra.length) return;
       var fold = document.createElement('details'), s = document.createElement('summary'); fold.className = 'more-words'; s.textContent = 'עוד הסבר ובדיקה'; fold.appendChild(s);
       extra.forEach(function (e) { fold.appendChild(e); }); sol.appendChild(fold);

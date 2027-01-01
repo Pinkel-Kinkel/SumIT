@@ -172,11 +172,13 @@ function md(text) {
     }
     endTable();
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { if (list) { html += `</${list}>`; list = null; } html += '<hr>'; continue; }
-    const ul = line.match(/^\s*[-*•] (.*)/), ol = line.match(/^\s*\d+[.)] (.*)/);
+    const ul = line.match(/^\s*[-*•] (.*)/), ol = line.match(/^\s*(\d+)[.)] (.*)/);
     if (ul || ol) {
       const type = ul ? 'ul' : 'ol';
-      if (list !== type) { if (list) html += `</${list}>`; html += `<${type}>`; list = type; }
-      html += `<li>${(ul || ol)[1]}</li>`;
+      if (list !== type) { if (list) html += `</${list}>`; 
+        // An equation between two steps closes the list; the next step goes on with its own number.
+        html += ol && +ol[1] !== 1 ? `<ol start="${+ol[1]}">` : `<${type}>`; list = type; }
+      html += `<li>${ul ? ul[1] : ol[2]}</li>`;
     } else {
       if (list) { html += `</${list}>`; list = null; }
       // An equation on its own line gets its own centered card instead of sitting inside a paragraph.
@@ -1413,6 +1415,7 @@ function requestLectureSummary(course, lecture, force=false) {
 function renderLectures() {
   const box = $('lectures'); box.innerHTML = '';
   if (examsIntroNeeded()) box.append(examsIntroCard());
+  box.append(sheetBar());
   const secs = S.sections;
   // The bar that creates the next lecture sits under the last one.
   if (!secs.length) { box.append(newLectureBar()); box.append(h(`<div class="empty">${ART.empty().replace('<svg', '<svg class="art"')}<b>התחל מהרצאה 1</b>צור הרצאה ובחר את המצגות, שיעורי הבית ודפי המחברת שלה. חומר מגרסאות קודמות נשאר בתיקיית הקורס ואפשר לייבא אותו מכפתורי הוספת הקבצים.</div>`)); return; }
@@ -1420,6 +1423,19 @@ function renderLectures() {
   const grid = h(`<div class="lec-grid${first ? ' stagger' : ''}"></div>`);
   secs.forEach((s, i) => { const el = lectureEl(s); el.style.setProperty('--i', i); grid.append(el); });
   box.append(grid, newLectureBar());
+}
+
+// The exam's formula sheet: attached once per course; the summaries and the chat work from it.
+function sheetBar() {
+  const f = (S.local || {}).formulaSheet; if (!f) return '';
+  const course = S.course.name, act = a => send({ type: 'formulaSheet', course, action: a });
+  const have = !!f.name, el = h(`<div class="card sheet-bar${have || f.none ? '' : ' missing'}"><span class="ic file" data-ic="file"></span><div class="grow"><b>${have ? 'דף הנוסחאות של המבחן' : f.none ? 'אין דף נוסחאות במבחן' : 'חסר דף הנוסחאות של המבחן'}</b><div class="muted" dir="auto"></div></div><div class="row wrap" data-b></div></div>`);
+  el.querySelector('.muted').textContent = have ? f.name + (f.reading ? ' · נקרא עכשיו' : '') : f.none ? 'הסיכומים יגידו שצריך לזכור כל נוסחה.' : 'בלי הדף ה-AI לא יודע אילו נוסחאות יהיו לך במבחן. צרף PDF או תמונה, פעם אחת לקורס.';
+  const add = (t, cls, fn) => { const b = h(`<button class="small ${cls}">${t}</button>`); b.onclick = fn; el.querySelector('[data-b]').append(b); };
+  if (have) add('פתח', 'ghost pc-only', () => send({ type: 'openPath', path: f.path }));
+  add(have ? 'החלף' : 'צרף דף נוסחאות', have || f.none ? 'ghost pc-only' : 'primary pc-only', () => act('pick'));
+  if (!have && !f.none) add('אין דף בקורס הזה', 'ghost pc-only', () => act('none'));
+  return el;
 }
 
 function lectureEl(s) {
@@ -1706,6 +1722,7 @@ function renderExams() {
   add('sparkles', busy ? 'עובד על זה...' : (L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'), 'primary', () => { S.examBusy = true; send({ type: 'examPrep', course: S.course.name }); renderExams(); }, busy || !L.exams);
   if (L.examPrep) add('book', 'דף ההכנה למבחן', 'primary', () => openViewer(L.examPrep, 'הכנה למבחן · ' + S.course.name, '', null));
   if (L.lecturerProfile) add('user', 'פרופיל המרצה', '', () => send({ type: 'openPath', path: L.lecturerProfile }));
+  p.append(sheetBar());
   p.append(pastRecordingsCard());
   icons(p); renderPastJobs();
 }

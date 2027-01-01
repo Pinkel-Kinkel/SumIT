@@ -756,7 +756,7 @@ return out;";
             lecturePdfs = pdfCount,
             examPrep = File.Exists(prep) ? prep : null, examBuild = ExamBuildInfo(course), lecturerProfile = File.Exists(profile) ? profile : null,
             courseInfoMd = File.Exists(Path.Combine(dir, CourseInfoFolder + ".md")) ? Path.Combine(dir, CourseInfoFolder + ".md") : null,
-            examsSkipped = Bool(LoadMeta(course), "examsSkipped"), background = BackgroundFor(course),
+            examsSkipped = Bool(LoadMeta(course), "examsSkipped"), formulaSheet = FormulaSheetState(course), background = BackgroundFor(course),
             canUndoOrder = CanUndoOrder(course), setupDone = true, lectures = ManualLectures(course), lectureCalendar = LoadMeta(course).ContainsKey("lectureCalendar") ? LoadMeta(course)["lectureCalendar"] : null,
             lectureRecordings = Directory.Exists(Path.Combine(dir, LectureRecordings))
                 ? Directory.GetFiles(Path.Combine(dir, LectureRecordings), "*.mp4").OrderBy(f => f).Select(f => new { name = Path.GetFileNameWithoutExtension(f), path = f }).ToList<object>()

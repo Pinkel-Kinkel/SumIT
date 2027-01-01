@@ -163,6 +163,8 @@
     keepHebrewBlocksRtl();
     markWideMath(); addEventListener('resize',markWideMathSoon); document.addEventListener('sumit-shown',markWideMathSoon); if(document.fonts) document.fonts.addEventListener('loadingdone',markWideMathSoon); document.addEventListener('toggle',markWideMathSoon,true);
     document.querySelectorAll('.wrap p').forEach(function(p){var m=p.querySelector('.sumit-math');if(m&&p.textContent.trim()===m.textContent.trim())p.classList.add('only-math');});
+    // A list item that is only formulas has no Hebrew letter to set its direction: it stays beside its number, on the right.
+    document.querySelectorAll('li').forEach(function(li){if(!li.querySelector('.sumit-math')||li.querySelector('ul,ol,details'))return;var rest=li.cloneNode(true);rest.querySelectorAll('.sumit-math,.katex').forEach(function(e){e.remove();});if(/[A-Za-z\u0590-\u05FF]/.test(rest.textContent))return;li.classList.add('math-item');var end=li.lastChild;if(end&&end.nodeType===3&&/^\s*[.,;]\s*$/.test(end.nodeValue))end.remove();});
     document.documentElement.dataset.sumitMath='ready';
     document.documentElement.dataset.sumitMathErrors=String(failures);
     document.dispatchEvent(new Event('sumit-math-ready'));

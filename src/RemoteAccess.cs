@@ -59,6 +59,7 @@ partial class HitStudent
         "remoteState",
         // Additional messages in HandleUiMessage that open Windows dialogs, Explorer, clipboard, or PC-only UI
         "addFiles",
+        "formulaSheet",
         "exportDiagnostics",
         "importSharedSummary",
         "shareSummary",
