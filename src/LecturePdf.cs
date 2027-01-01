@@ -33,6 +33,7 @@ partial class HitStudent
     {
         string course = Str(message, "course"); int num = Int(message, "num");
         if (string.IsNullOrWhiteSpace(course) || num < 1 || num > 200 || summaryQueued.Contains(course + "|" + num)) return;
+        if (orderMoving.Contains(course)) { Toast("ההרצאות מסודרות עכשיו. נסה שוב בעוד רגע.", true); return; }
         if (message.ContainsKey("notes")) {
             string notes = Str(message, "notes").Trim(); if (notes.Length > 4000) { Toast("אפשר להוסיף עד 4,000 תווים של הערות", true); return; }
             var meta = LoadMeta(course); var all = Dict(meta, "summaryNotes") ?? new Dictionary<string, object>();

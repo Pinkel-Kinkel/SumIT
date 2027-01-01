@@ -2491,6 +2491,7 @@ function onMessage(m) {
     case 'summaryChatProvider': $('summaryChatStatus').textContent=m.text; break;
     case 'summarySelectionReady': case 'summaryChatResult': case 'summaryChatPartial': summaryChatEvent(m); break;
     case 'flashcardsProgress': case 'flashcardsResult': flashcardsEvent(m); break;
+    case 'organizeStatus': case 'organizePlan': case 'organizeResult': organizeEvent(m); break;
     case 'summaryShareProgress': case 'summaryShareResult': summaryShareStatus(m); break;
     case 'toast': toast(m.text, { error: m.error }); break;
     case 'updateCheck': { const t = document.getElementById('updateCheckText'); if (t) t.textContent = ' · ' + m.text; break; }
@@ -2649,6 +2650,11 @@ function newLectureBar() {
     send({ type: 'saveLecture', course: S.course.name, num: next, title: '', date: date || '', due: '' });
     S.open.add(next);
   };
+  if (S.sections.length >= 2) {
+    const org = h('<button class="ghost" data-organize>סידור ההרצאות</button>');
+    org.onclick = () => openOrganizer();
+    bar.querySelector('.row').append(org);
+  }
   return bar;
 }
 
