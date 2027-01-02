@@ -145,7 +145,7 @@ partial class HitStudent
     }
 
     // Writes the course's finished summaries into "folder" (only the ones that changed) and records them in the index. Returns how many were written.
-    int PublishCourseTo(string folder, string course, Dictionary<string, object> index, List<string> failed = null)
+    int PublishCourseTo(string folder, string course, Dictionary<string, object> index, List<string> failed = null, HashSet<int> onlyNums = null)
     {
         var courses = Dict(index, "courses") ?? new Dictionary<string, object>(); index["courses"] = courses;
         course = course.Trim();
@@ -158,6 +158,7 @@ partial class HitStudent
         int written = 0;
         foreach (int num in LectureNumbers(course).OrderBy(x => x))
         {
+            if (onlyNums != null && !onlyNums.Contains(num)) continue;
             string page = StudyPagePath(course, num), pdf = LecturePdfPath(course, num);
             if (!File.Exists(page)) continue;
             string stamp = LectureStamp(page, pdf), rel = dirName + "/הרצאה " + num + ".zip";
@@ -431,7 +432,8 @@ partial class HitStudent
 
     // ---------- Whole course as one ZIP ----------
 
-    async void ExportCourseZip(string course)
+    // onlyNums: the lectures the student ticked; null is every finished summary.
+    async void ExportCourseZip(string course, HashSet<int> onlyNums = null)
     {
         try
         {
@@ -451,21 +453,32 @@ partial class HitStudent
                 {
                     Directory.CreateDirectory(tmp);
                     var index = new Dictionary<string, object>();
-                    int w = PublishCourseTo(tmp, course, index, failed);
+                    int w = PublishCourseTo(tmp, course, index, failed, onlyNums);
                     WriteSyncIndex(tmp, index);
                     if (File.Exists(dest)) File.Delete(dest);
                     ZipFile.CreateFromDirectory(tmp, dest, CompressionLevel.Fastest, false, Encoding.UTF8);
                     return w;
                 });
+                if (n > 0) System.Diagnostics.Process.Start("explorer.exe", "/select," + Q(dest));   // the folder opens on the file, ready to be dragged into a chat
                 if (failed.Count > 0) Toast(failed.Count + " סיכומים לא נכנסו לקובץ. " + failed[0], true);
-                else Toast(n > 0 ? "הקורס נשמר (" + n + " סיכומים). אפשר לשלוח את הקובץ ב-WhatsApp או OneDrive, והחבר מוסיף אותו ב'הוסף קורס'." : "אין עדיין סיכומים מוכנים בקורס הזה, ולכן אין מה לשלוח", n == 0);
+                else Toast(n > 0 ? (n == 1 ? "הסיכום נשמר" : n + " סיכומים נשמרו") + " בקובץ אחד. שלח אותו לחבר ב-WhatsApp, והוא לוחץ בקורס 'שיתוף' ואז 'קיבלתי קובץ'." : "אין עדיין סיכומים מוכנים בקורס הזה, ולכן אין מה לשלוח", n == 0);
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
         }
         catch (Exception ex) { Toast("שמירת הקורס נכשלה: " + ex.Message, true); }
     }
 
-    async void ImportCourseZip(string file)
+    // A friend may have the same course under another name ("פיסיקה 1" and "פיסיקה 1 למהנדסים"): a file with one course that is
+    // opened from inside a course goes into that course.
+    internal void AimSharedCourse(string folder, string course)
+    {
+        var index = ReadSyncIndex(folder); var courses = Dict(index, "courses");
+        if (string.IsNullOrWhiteSpace(course) || courses == null || courses.Count != 1 || courses.ContainsKey(course.Trim())) return;
+        index["courses"] = new Dictionary<string, object> { { course.Trim(), courses.Values.First() } };
+        File.WriteAllText(Path.Combine(folder, SyncIndexName), json.Serialize(index), Encoding.UTF8);
+    }
+
+    async void ImportCourseZip(string file, string course = "")
     {
         try
         {
@@ -480,6 +493,7 @@ partial class HitStudent
             {
                 await Task.Run(() => SafeExtractCourseZip(file, tmp));
                 if (!File.Exists(Path.Combine(tmp, SyncIndexName))) throw new IOException("זה לא קובץ קורס של SumIT");
+                AimSharedCourse(tmp, course);
                 await ImportFromFolder(tmp, null, true);
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -636,8 +650,13 @@ partial class HitStudent
                     var p2 = ImportFromFolder(folder, Str(m, "course").Length > 0 ? Str(m, "course") : null, false, nums);
                 }
                 break;
-            case "exportCourseZip": ExportCourseZip(Str(m, "course")); break;
-            case "importCourseZip": ImportCourseZip(null); break;
+            case "exportCourseZip":
+                {
+                    var ticked = m.ContainsKey("nums") ? m["nums"] as ArrayList : null;
+                    ExportCourseZip(Str(m, "course"), ticked == null ? null : new HashSet<int>(ticked.Cast<object>().Select(o => Convert.ToInt32(o))));
+                }
+                break;
+            case "importCourseZip": ImportCourseZip(null, Str(m, "course")); break;
         }
     }
 

@@ -552,6 +552,18 @@ return out;";
         catch (Exception ex) { RestoreUiFront(); SendMoodle("error", ex.Message); }
     }
 
+    // What the last run knew, at once: the deadlines and courses saved on this PC. Moodle can take many seconds to answer.
+    void SendSavedHome()
+    {
+        try
+        {
+            var home = Dict(ReadMoodleCache(), "home");
+            if (home != null && home.ContainsKey("events")) Send(new { type = "home", events = home["events"], name = Str(home, "name"), cached = true });
+        }
+        catch { }
+        if (!coursesFresh) BeginInvoke(new Action(() => LoadCourses(true)));
+    }
+
     async void LoadHome()
     {
         try

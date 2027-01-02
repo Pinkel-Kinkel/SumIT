@@ -175,7 +175,10 @@ const assert = require('assert/strict');
   await page.locator('#toasts .toast').getByRole('button', { name: 'ביטול', exact: true }).click();
   assert.equal(await page.evaluate(() => sent.findLast(m => m.type === 'restoreLecture').id), 'deleted-y-2');
   await page.evaluate(() => enterCourse(courseA, [1, 2].map(num => ({ num, title: num === 1 ? 'מטריצות' : 'דטרמיננטות', items: [], local: { exists: true, files: 1 } }))));
-  assert.equal(await page.locator('.lecture[data-num="2"] .lec-delete').count(), 1);
+  await page.evaluate(() => document.querySelector('.lecture[data-num="2"] .lec-more').click());
+  await page.getByRole('menuitem', { name: 'מחק את ההרצאה' }).click();
+  assert.match(await page.locator('.org-confirm').innerText(), /הרצאה 2/);
+  await page.locator('.org-confirm [data-no]').click();
   // The formula sheet lives in "מידע על הקורס".
   assert.deepEqual(await page.evaluate(() => { S.local.formulaSheet = { name: '', none: false }; renderLectures(); const before = document.querySelectorAll('#lectures .sheet-bar').length, dot = document.querySelector('[data-tab="info"]').classList.contains('needs'); setTab('info'); const there = document.querySelectorAll('#pane-info .sheet-bar').length; setTab('lessons'); return [before, dot, there]; }), [0, true, 1]);
   await page.locator('button[data-organize]').click();

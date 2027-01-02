@@ -2267,8 +2267,6 @@ html.remote .set-nav a { padding: 8px 14px; }
 .org-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 html[data-theme=dark] .org-danger { background: #be123c; border-color: #be123c; }
 .org-danger:hover { filter: brightness(1.1); }
-.lecture .actions .lec-delete { color: var(--muted); }
-.lecture .actions .lec-delete:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
 #courseTabs button.needs::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); order: 9; }
 @media (max-width: 480px) {
   .org-head { padding: 16px 16px 12px; }
@@ -2278,6 +2276,42 @@ html[data-theme=dark] .org-danger { background: #be123c; border-color: #be123c; 
   .org-plan, .org-error, .org-result, .org-gone { padding-inline: 16px; }
   .org-undo-last { margin-inline: 16px; }
 }
+
+/* A lecture that is open: one row of actions, then its files */
+.lecture.open .lec-go { display: none; }
+.lecture-inner .actions { align-items: center; margin-bottom: 14px; }
+.lecture-inner .lec-more { margin-inline-start: auto; width: 40px; padding: 0; display: grid; place-items: center; }
+.lecture-inner .items { margin: 0; gap: 0; border-top: 1px solid var(--border); }
+.lecture-inner .items:empty { display: none; }
+.lecture-inner .items li { padding: 8px 2px; border-radius: 0; border-bottom: 1px solid var(--border); }
+.lecture-inner .items li:last-child { border-bottom: 0; }
+.lecture-inner .items li:hover { background: none; }
+.lecture-inner .items .ic { background: none; color: var(--muted); }
+html[data-theme=dark] .lecture-inner .items .ic { background: none; color: var(--muted); }
+.lecture-inner .rec-row { margin-bottom: 14px; }
+@media (max-width: 680px) { .lecture-inner .actions .lec-more { flex: none; } .lecture-inner .actions .lec-add { flex: 1; } }
+.file-del { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; background: none; box-shadow: none; color: var(--muted); }
+.file-del svg { width: 15px; height: 15px; }
+.file-del:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad); }
+.pop-menu { position: fixed; inset: auto; margin: 0; min-width: 250px; padding: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
+.pop-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--text); font-weight: 500; font-size: 14px; text-align: start; }
+.pop-menu button:hover:not(:disabled), .pop-menu button:focus-visible { background: var(--surface-2); }
+.pop-menu .grow { flex: 1; text-align: start; }
+.lecture-inner .lec-add { white-space: nowrap; }
+.pop-menu button svg { width: 16px; height: 16px; color: var(--muted); }
+.pop-menu button.bad, .pop-menu button.bad svg { color: var(--bad); }
+.pop-menu .pop-have { font-size: 12px; color: var(--ok); }
+.pop-title { display: block; padding: 8px 10px 4px; font-size: 12px; color: var(--muted); }
+.share-dlg .share-row { display: flex; margin: 0; align-items: center; gap: 12px; padding: 11px 24px; border-bottom: 1px solid var(--border); font-size: 14.5px; font-weight: 400; cursor: pointer; }
+.share-row:last-child { border-bottom: 0; }
+.share-row input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.share-row .grow { flex: 1; font-family: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-row.all { background: var(--bg-2); }
+.share-none { margin: 0; padding: 24px; }
+.share-dlg .share-how { margin: 12px 0 0; font-size: 13px; line-height: 1.6; }
+.share-auto { margin-top: 12px; font-size: 13.5px; }
+.share-auto summary { cursor: pointer; color: var(--accent-text); }
+.share-auto .share-course { margin: 10px 0; }
 
 /* The exam formula sheet of the course */
 .sheet-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin: 0 0 14px; }

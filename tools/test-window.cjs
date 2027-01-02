@@ -26,6 +26,7 @@ if($cmd -eq 'min'){[void][W]::ShowWindow($h,6)}elseif($cmd -eq 'restore'){[void]
  fs.writeFileSync(path.join(dir,'w.ps1'),PS);
  fs.writeFileSync(page,'<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>x</title></head><body><h1>סיכום</h1></body></html>');
  fs.writeFileSync(path.join(app,'settings.json'),JSON.stringify({studyRoot:study,recordingsDir:path.join(dir,'rec'),aiProvider:'claude',autoSync:false,autoRecordings:false,autoUpdate:false,onboarded:true,remoteAccess:false,theme:'dark'}));
+ fs.writeFileSync(path.join(app,'moodle-cache.json'),JSON.stringify({home:{name:'',events:[{id:7,name:'תרגיל שמור',course:'בדיקה',when:Math.floor(Date.now()/1000)+172800,url:''}]}}));
  const p=spawn(path.join(app,'SumIT.exe'),[],{env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port}});
  const win=c=>execFileSync('powershell',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(dir,'w.ps1'),String(p.pid),c]).toString().trim();
  let failed;
@@ -35,6 +36,8 @@ if($cmd -eq 'min'){[void][W]::ShowWindow($h,6)}elseif($cmd -eq 'restore'){[void]
   assert.ok(ui,'the app opened');
   await ui.waitForFunction(()=>typeof openViewer==='function'&&S.ready.settings);
   const js=(f,a)=>ui.evaluate(f,a);
+  // The saved week is on the screen without waiting for Moodle.
+  await ui.waitForFunction(()=>S.events&&S.events.some(e=>e.id===7)&&$('deadlines').textContent.includes('תרגיל שמור'),null,{timeout:4000});
   const open=()=>js(x=>{S.course={name:'בדיקה',id:1};openViewer(x,'הרצאה 1',null,1,'בדיקה');},page);
   const shown=name=>{const [front,whole]=win('').split(' ').map(Number);assert.ok(front>300&&front<whole,name+': the summary is '+front+' wide in a window of '+whole);};
   await open();await wait(2000);await js(()=>$('viewerChat').click());await wait(500);shown('chat opened');

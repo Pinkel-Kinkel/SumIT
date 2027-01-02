@@ -1051,7 +1051,7 @@ partial class HitStudent
             string prepHtml = File.ReadAllText(prepPage);
             var missing = MissingQuestionStatements(prepHtml);
             var figures = MissingStatementFigures(prepHtml);
-            var layout = ExamPageIssues(prepHtml);
+            var layout = ExamPageIssues(prepHtml, FormulaSheetOf(course).Length > 0);
             if (missing.Count > 0 || figures.Count > 0 || layout.Count > 0)
             {
                 status(missing.Count > 0 ? "משלים נוסחים מלאים לשאלות המבחן…" : figures.Count > 0 ? "מוסיף ציורים לשאלות המבחן…" : "מסדר ומקצר את דף ההכנה…");

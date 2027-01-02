@@ -555,3 +555,7 @@ img[data-ink-copy]{display:none!important}
 [data-sheet="no"]::after{content:"לא בדף הנוסחאות";color:var(--gold)}
 @media(max-width:760px){.wrap[data-book] .question-statement{padding:14px 14px}.wrap[data-book] .qbody>details:is(.reveal,.prep):not([open]){flex:1 1 auto}.wrap[data-book] .qbody>details:not([open])>summary{width:100%;justify-content:center}.wrap[data-book] :is(.fx>.eq,.formula,.formulas .fline,.rule-math:has(.katex-display)) .katex{font-size:1.15em}}
 @media print{.wrap[data-book] details.q>.qbody{display:block}}
+/* Stressed in this semester's lectures: beside the number of past exams. */
+.topic .freq{margin-bottom:4px}.topic .freq+.topic-idea{margin-top:14px}
+.topic .freq.stress{display:block;color:var(--gold);font-weight:650}
+.likely em.stress{font-style:normal;font-size:.85em;font-weight:650;color:var(--gold)}

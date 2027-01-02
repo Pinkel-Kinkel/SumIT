@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.115";
+    public const string Version = "1.0.116";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -463,6 +463,7 @@ partial class HitStudent : Form
                     if (lastAiStatusMsg != null) SendToRemoteClient(currentRemoteClient, lastAiStatusMsg);
                     if (lastMoodleMsg != null) SendToRemoteClient(currentRemoteClient, lastMoodleMsg);
                 }
+                SendSavedHome();
                 var ignored = PollStatus(true);
                 break;
             case "finishOnboarding":
@@ -566,6 +567,7 @@ partial class HitStudent : Form
             case "organizeUndo": OrganizeUndo(m); break;
             case "organizeManual": OrganizeManual(m); break;
             case "deleteLecture": DeleteLectureMessage(m); break;
+            case "deleteLectureFile": DeleteLectureFileMessage(m); break;
             case "restoreLecture": RestoreLectureMessage(m); break;
             case "addFiles": AddFiles(course, Str(m, "folder"), Str(m, "kind")); break;
 

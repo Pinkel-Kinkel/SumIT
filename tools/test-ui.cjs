@@ -20,7 +20,8 @@ const assert = require('assert/strict');
  await page.evaluate(()=>onMessage({type:'courseLocal',course:S.course.name,local:{dir:'test',setupDone:true,lectures:[{num:1,title:'נגזרות ואינטגרלים',date:'2026-10-25',due:'',items:[],local:{exists:true,files:2,videos:0,dir:'test'}}]},notability:{}}));
  assert.equal(await page.locator('.lecture').count(),1);
  // Homework from Moodle: the bar above the site shows the course and the lecture's homework folder.
- await page.getByRole('button',{name:'שיעורי בית ופתרונות מה-Moodle',exact:true}).click();
+ await page.getByRole('button',{name:'הוסף חומר',exact:true}).click();
+ await page.getByRole('menuitem',{name:'שיעורי בית ופתרונות מה-Moodle'}).click();
  assert.equal(await page.evaluate(()=>sent.findLast(m=>m.type==='setDownloadTarget').folder),'הרצאות\\הרצאה 1\\תרגילים');
  assert.equal(await page.evaluate(()=>$('dlCourse').value===S.course.name && $('dlFolder').selectedOptions[0].textContent.includes('שיעורי בית')),true);
  assert.equal(await page.locator('#siteBackCourse').isVisible(),true);
@@ -28,21 +29,26 @@ const assert = require('assert/strict');
  await page.waitForTimeout(450);
  assert.equal(await page.evaluate(()=>sent.some(m=>m.type==='siteNavigate'&&m.url.includes('/course/view.php'))),true);
  await page.evaluate(()=>{onMessage({type:'courseLocal',course:S.course.name,local:{dir:'test',setupDone:true,lectures:[{num:1,title:'x',date:'',due:'',items:[],local:{exists:true,files:2,dir:'test',materialFiles:[{name:'תרגילים\\\\דף תרגילים מס 5.pdf',path:'x'}]}}]},notability:{}});show('course');});
- assert.equal(await page.getByRole('button',{name:'שיעורי בית ופתרונות מה-Moodle',exact:true}).evaluate(e=>e.classList.contains('done')),true);
+ const menu=async item=>{await page.getByRole('button',{name:'הוסף חומר',exact:true}).first().click();if(item)await page.getByRole('menuitem',{name:item}).click();};
+ await menu();assert.match(await page.getByRole('menuitem',{name:/שיעורי בית ופתרונות/}).innerText(),/יש/);await page.keyboard.press('Escape');await page.waitForSelector('.pop-menu',{state:'detached'});
+ // A file added by mistake can be deleted, after a question.
+ await page.locator('.file-del').first().click();await page.locator('.org-confirm [data-yes]').click();
+ assert.deepEqual(await page.evaluate(()=>{const m=sent.at(-1);return [m.type,m.num,m.path];}),['deleteLectureFile',1,'x']);
  await page.evaluate(()=>show('course'));
  // The recording is named after the lecture by default.
- await page.getByRole('button',{name:'הוסף הקלטה',exact:true}).first().click();
+ await menu(/^הקלטה/);
  assert.equal(await page.locator('.rec-row [data-name]').inputValue(),'הרצאה מספר 1');
  await page.locator('.rec-row [data-name]').fill('אינטגרלים חלק א');
  await page.locator('.rec-row input.ltr').fill('https://hit-ac-il.zoom.us/rec/play/test');
  await page.locator('.rec-row button.soft').click();
  assert.deepEqual(await page.evaluate(()=>({num:sent.at(-1).num,name:sent.at(-1).name})),{num:1,name:'אינטגרלים חלק א'});
  // A recording already on the PC can be added too, without a link.
- if (!(await page.locator('.rec-row').count())) await page.getByRole('button',{name:'הוסף הקלטה',exact:true}).first().click();
+ if (!(await page.locator('.rec-row').count())) await menu(/^הקלטה/);
  await page.locator('.rec-row [data-pc]').click();
  assert.deepEqual(await page.evaluate(()=>({type:sent.at(-1).type,num:sent.at(-1).num})),{type:'addRecordingFile',num:1});
  // Slides from Moodle go to the lecture; the site bar has the big "save as PDF".
- await page.getByRole('button',{name:'מצגות וחומר מה-Moodle',exact:true}).click();
+ await page.getByRole('button',{name:'הוסף חומר',exact:true}).click();
+ await page.getByRole('menuitem',{name:'מצגות מה-Moodle'}).click();
  assert.equal(await page.evaluate(()=>sent.findLast(m=>m.type==='setDownloadTarget').folder),'הרצאות\\הרצאה 1');
  assert.equal(await page.locator('#siteBarMain').isVisible(),true);
  assert.equal(await page.locator('#sitePrint').isVisible(),true);

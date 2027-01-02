@@ -428,24 +428,48 @@ function pickOfferDialog(o) {
   };
   document.body.append(ov);
 }
-// "Share" on a course: share its summaries through my OneDrive folder, or one ZIP file to send.
+// "שיתוף" on a course: tick summaries and get one file to send, add a file a friend sent, or the automatic way through OneDrive.
 function shareCourseDialog(c) {
-  const on = isSharedCourse(c.name);
-  const ov = h(`<div class="overlay share-dlg"><div class="card pad-lg"><h2>שיתוף: <span dir="auto"></span></h2>
-    <label class="share-course big"><div class="grow"><b>שתף את הסיכומים של הקורס</b><small class="muted">כל סיכום שתסיים בקורס הזה עולה לתיקייה שלך ב-OneDrive. רק מי שתוסיף לתיקייה יראה אותם.</small></div><span class="toggle"><input type="checkbox" ${on ? 'checked' : ''}><span class="switch"></span></span></label>
-    <button class="soft pc-only" style="width:100%;margin-top:10px" data-open><span data-ic="folder"></span>פתח את התיקייה ובחר עם מי לשתף</button>
-    <div class="or pc-only"><span>או</span></div>
-    <button class="ghost pc-only" style="width:100%" data-zip><span data-ic="download"></span>שמור את כל הקורס כקובץ ZIP לשליחה</button>
-    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="primary" data-c>סגור</button></div></div></div>`);
-  ov.querySelector('h2 span').textContent = c.name;
-  icons(ov);
-  const close = () => ov.remove();
-  ov.querySelector('[data-c]').onclick = close; ov.onclick = (e) => { if (e.target === ov) close(); };
-  ov.querySelector('input').onchange = (e) => setCourseShare(c.name, e.target.checked);
-  ov.querySelector('[data-open]').onclick = () => { if (!isSharedCourse(c.name)) setCourseShare(c.name, true); send({ type: 'openShareFolder' }); };
-  ov.querySelector('[data-zip]').onclick = () => { send({ type: 'exportCourseZip', course: c.name }); close(); };
-  document.body.append(ov);
+  const on = isSharedCourse(c.name), here = S.course && S.course.name === c.name;
+  const ready = (here ? S.sections : (c.local && c.local.lectures) || []).filter(x => x.num > 0 && x.local && x.local.studyPage);
+  const d = h(`<dialog class="summary-options org-dialog share-dlg" dir="rtl" aria-labelledby="shareTitle">
+    <div class="org-head"><div><h2 id="shareTitle">שיתוף סיכומים</h2><p class="org-sub" dir="auto"></p></div><button type="button" class="org-x" data-c aria-label="סגירה"><span data-ic="x"></span></button></div>
+    <div class="org-scroll share-list"></div>
+    <div class="org-compose">
+      <div class="row"><button type="button" class="primary pc-only" data-zip></button><span class="grow"></span><button type="button" class="ghost pc-only" data-got>קיבלתי קובץ מחבר</button></div>
+      <p class="muted share-how">שולחים לחבר את הקובץ ב-WhatsApp. הוא פותח אצלו את הקורס, לוחץ "שיתוף" ואז "קיבלתי קובץ מחבר".</p>
+      <details class="share-auto pc-only"><summary>שיתוף קבוע דרך OneDrive</summary>
+        <label class="share-course"><div class="grow"><b>עדכן לבד כל סיכום חדש</b><small class="muted">הסיכומים עולים לתיקייה שלך ב-OneDrive. רק מי שתוסיף לתיקייה רואה אותם.</small></div><span class="toggle"><input type="checkbox" data-on ${on ? 'checked' : ''}><span class="switch"></span></span></label>
+        <button type="button" class="ghost small" data-open><span data-ic="folder"></span>בחר עם מי לשתף את התיקייה</button></details>
+    </div></dialog>`);
+  d.querySelector('.org-sub').textContent = c.name;
+  const list = d.querySelector('.share-list'), zip = d.querySelector('[data-zip]');
+  if (!ready.length) list.append(h('<p class="muted share-none">עוד אין סיכומים מוכנים בקורס הזה.</p>'));
+  else {
+    const all = h('<label class="share-row all"><input type="checkbox" checked><b class="grow">כל הסיכומים</b></label>');
+    all.querySelector('input').onchange = e => { list.querySelectorAll('[data-num] input').forEach(i => { i.checked = e.target.checked; }); paint(); };
+    list.append(all);
+  }
+  ready.forEach(x => {
+    const row = h(`<label class="share-row" data-num="${x.num}"><input type="checkbox" checked><span class="org-num">${x.num}</span><span class="grow" dir="auto"></span></label>`);
+    row.querySelector('.grow').textContent = orgTopic(x) || 'הרצאה ' + x.num; row.querySelector('input').onchange = paint; list.append(row);
+  });
+  const ticked = () => [...list.querySelectorAll('[data-num]')].filter(r => r.querySelector('input').checked).map(r => +r.dataset.num);
+  function paint() {
+    const n = ticked().length, all = list.querySelector('.all input'); zip.disabled = !n;
+    zip.textContent = n === 1 ? 'שמור סיכום אחד לקובץ' : n ? `שמור ${n} סיכומים לקובץ` : 'סמן סיכומים';
+    if (all) { all.checked = n === ready.length; all.indeterminate = n > 0 && n < ready.length; }
+  }
+  paint(); icons(d);
+  d.querySelector('[data-c]').onclick = () => d.close();
+  zip.onclick = () => { send({ type: 'exportCourseZip', course: c.name, nums: ticked() }); d.close(); };
+  d.querySelector('[data-got]').onclick = () => { send({ type: 'importCourseZip', course: c.name }); d.close(); };
+  d.querySelector('[data-on]').onchange = e => setCourseShare(c.name, e.target.checked);
+  d.querySelector('[data-open]').onclick = () => { if (!isSharedCourse(c.name)) { setCourseShare(c.name, true); d.querySelector('[data-on]').checked = true; } send({ type: 'openShareFolder' }); };
+  d.addEventListener('close', () => d.remove()); d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  document.body.append(d); d.showModal(); d.querySelector('.org-x').blur();
 }
+$('shareCourse').onclick = () => { if (S.course) shareCourseDialog(S.course); };
 (function settingsNav() {
   const nav = $('setNav'); if (!nav) return;
   const links = [...nav.querySelectorAll('a')];
@@ -756,6 +780,11 @@ function semesterOf(c) {
   const y = m[1].replace(/["״']/g, '');
   return `${y.slice(0, -1)}״${y.slice(-1)} · סמסטר ${m[2]}`;
 }
+// Puts the new content in only when it differs from what is there: a repeated update must not blink or restart an animation.
+function paintHtml(el, html) { if (el._painted === html) return false; el._painted = html; el.innerHTML = html; return true; }
+function paintRows(box, rows) { const now = rows.map(r => r.outerHTML).join('').replace(/\bg\d+_\d+\b/g, 'g');   // the drawings get new gradient ids every time
+  if (box._painted === now) return; box._painted = now; box.replaceChildren(...rows); }
+
 function renderHome() {
   renderStats(); renderNextUp();
   const name = firstName(S.userName || S.settings.userName);
@@ -776,22 +805,25 @@ function renderHome() {
   const examSoon = exams.find(e => e.d <= 14);
   const nextEv = week.slice().sort((a, b) => a.when - b.when)[0];
   const n = week.length;
-  $('greeting').innerHTML = examSoon ? `המבחן ב${esc(examSoon.x.course)} <em>${inDaysText(examSoon.d)}</em>`
+  const title = examSoon ? `המבחן ב${esc(examSoon.x.course)} <em>${inDaysText(examSoon.d)}</em>`
     : n ? (n === 1 ? 'משימה <em>אחת</em> השבוע' : `<em class="hero-count" data-n="${n}">${n}</em> משימות השבוע`)
     : S.events == null && !ev.length ? 'מה מחכה לך השבוע' : 'השבוע <em>פנוי</em> ממטלות';
-  countUp($('greeting').querySelector('.hero-count'));
+  if (paintHtml($('greeting'), title)) countUp($('greeting').querySelector('.hero-count'));
   $('heroFocus').hidden = true;
   const hn = $('heroNext');
   hn.hidden = !nextEv; $('heroLine').hidden = !!nextEv;
   if (nextEv) {
-    hn.innerHTML = `<span class="hn-dot" aria-hidden="true"></span><span class="hn-label">הבא בתור</span><b dir="auto"></b><span class="hn-course" dir="auto"></span><span class="hn-when" data-when="${nextEv.when}"></span>`;
-    hn.querySelector('b').textContent = nextEv.name;
-    hn.querySelector('.hn-course').textContent = nextEv.course || '';
+    const row = `<span class="hn-dot" aria-hidden="true"></span><span class="hn-label">הבא בתור</span><b dir="auto"></b><span class="hn-course" dir="auto"></span><span class="hn-when" data-when="${nextEv.when}"></span>`;
+    if (hn._for !== nextEv.name + '|' + nextEv.course + '|' + nextEv.when) {
+      hn._for = nextEv.name + '|' + nextEv.course + '|' + nextEv.when; hn.innerHTML = row;
+      hn.querySelector('b').textContent = nextEv.name;
+      hn.querySelector('.hn-course').textContent = nextEv.course || '';
+    }
     hn.onclick = () => nextEv.manual ? show('tasks') : openSite('moodle', nextEv.url);
     tickHeroNext();
   }
 
-  const box = $('deadlines'); box.innerHTML = '';
+  const rows = [], box = { append: x => rows.push(x) };
   if (S.events == null && !ev.length) {
     for (let i = 0; i < 4; i++) box.append(h('<div class="deadline"><div class="cal skeleton"></div><div class="info"><div class="skeleton" style="height:12px;width:60%"></div><div class="skeleton" style="height:10px;width:40%;margin-top:8px"></div></div></div>'));
   } else if (!ev.length) {
@@ -807,14 +839,17 @@ function renderHome() {
     });
   }
 
-  const hc = $('homeCourses'); hc.innerHTML = '';
-  if (!S.courses) for (let i = 0; i < 4; i++) hc.append(h('<div class="skeleton" style="height:170px;border-radius:18px"></div>'));
+  paintRows($('deadlines'), rows);
+
+  const hc = $('homeCourses'), cards = [];
+  if (!S.courses) for (let i = 0; i < 4; i++) cards.push(h('<div class="skeleton" style="height:170px;border-radius:18px"></div>'));
   else {
     const cur = S.courses.filter(c => c.current);
-    if (!cur.length) hc.append(h('<div class="empty" style="grid-column:1/-1">אין קורסים פעילים כרגע.</div>'));
-    cur.forEach((c, i) => hc.append(courseCard(c, i)));
+    if (!cur.length) cards.push(h('<div class="empty" style="grid-column:1/-1">אין קורסים פעילים כרגע.</div>'));
+    cur.forEach((c, i) => cards.push(courseCard(c, i)));
     if (hc.classList.contains('stagger')) setTimeout(() => hc.classList.remove('stagger'), 1200);
   }
+  paintRows(hc, cards);
 }
 $('heroArt').innerHTML = ART.logo('hero-logo');
 // The number in the home title counts up when it changes.
@@ -1403,7 +1438,19 @@ function renderCourseNow() {
 // A summary that is being made: kept on the app's side, so it is still there when the student comes back to the course.
 const lectureState = (row) => ({ aiBusy: !!row.running, pct: row.progress ? row.progress.pct : null, eta: row.progress ? row.progress.eta : null, pctText: row.progress ? row.progress.text : '' });
 
-function requestLectureSummary(course, lecture, force=false) {
+// The summaries and the exam page say which formulas are on the exam's sheet, so it is asked for before the first build.
+function withFormulaSheet(go) {
+  const f = (S.local || {}).formulaSheet, course = S.course && S.course.name;
+  if (!f || f.name || f.none || isRemote()) return go();
+  const d = h(`<dialog class="summary-options org-confirm" dir="rtl" aria-labelledby="sheetTitle"><h2 id="sheetTitle">חסר דף הנוסחאות של המבחן</h2><p>בלעדיו אי אפשר לסמן ליד כל נוסחה אם היא תהיה מולך במבחן. מצרפים אותו פעם אחת לקורס.</p>
+    <div class="row wrap"><button type="button" class="primary" data-pick>צרף דף נוסחאות</button><button type="button" class="ghost" data-none>אין דף במבחן</button><span class="grow"></span><button type="button" class="ghost" data-skip>המשך בלי</button></div></dialog>`);
+  d.querySelector('[data-pick]').onclick = () => { S.afterSheet = { course, go, at: Date.now() }; d.close(); send({ type: 'formulaSheet', course, action: 'pick' }); };
+  d.querySelector('[data-none]').onclick = () => { d.close(); f.none = true; markMissingSheet(); send({ type: 'formulaSheet', course, action: 'none' }); go(); };
+  d.querySelector('[data-skip]').onclick = () => { d.close(); go(); };
+  d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
+}
+function requestLectureSummary(course, lecture, force=false) { withFormulaSheet(() => askLectureSummary(course, lecture, force)); }
+function askLectureSummary(course, lecture, force) {
   if (document.querySelector('.summary-options')) return;
   const dialog=h(`<dialog class="summary-options" dir="rtl" aria-labelledby="summaryOptionsTitle"><form method="dialog"><h2 id="summaryOptionsTitle">${force?'בנייה מחדש':'יצירת סיכום'} · הרצאה ${esc(String(lecture.num))}</h2><p class="muted">הסיכום יתמקד בפתרון שיעורי הבית: השאלות המלאות, ההסברים הנחוצים והפתרונות המודרכים. מבחני עבר ופתרונות שתוסיפו באזור המבחנים יעזרו למקד את ההכנה למבחן. ההערות שלך קובעות על אילו מקורות להתבסס וכמה לפרט; הסיכום יישאר בגבולות ההרצאה.</p><label>הערות לסיכום <small class="muted">(לא חובה)</small><textarea name="notes" rows="6" maxlength="4000" placeholder="למשל: להתבסס בעיקר על מחברות התלמיד והמרצה; לסכם רק מה שנלמד בהרצאה ולהשלים רק מה שחיוני לתרגילים."></textarea></label><p class="muted">ההערות נשמרות להרצאה. שינוי בהן יילקח בחשבון גם אם קבצי ההרצאה לא השתנו.</p><div class="row"><button type="submit" class="primary">${force?'בנה מחדש':'צור סיכום'}</button><button type="button" class="ghost" data-cancel>ביטול</button></div></form></dialog>`);
   dialog.querySelector('textarea').value=lecture.summaryNotes||'';
@@ -1446,7 +1493,7 @@ function sheetBar() {
 function lectureEl(s) {
   const el = h(`<div class="lecture" data-num="${s.num}">
     <div class="lecture-head"><div class="num"></div><span class="lec-st"></span><span class="chevron" data-ic="forward" style="transform:rotate(-90deg)"></span><div class="lecture-main"><div class="lecture-title" dir="auto"></div><div class="lec-line" dir="auto"></div><div class="chips"></div></div><div class="lec-go"></div></div>
-    <div class="lecture-body"><div><div class="lecture-inner"><div class="top-actions"></div><ul class="items"></ul><div class="actions"></div><div class="notebook-hint"></div><div class="status"></div><div class="ai-log"></div></div></div></div></div>`);
+    <div class="lecture-body"><div><div class="lecture-inner"><div class="actions"></div><ul class="items"></ul><div class="notebook-hint"></div><div class="status"></div><div class="ai-log"></div></div></div></div></div>`);
   el.querySelector('.chevron').style.transform = '';
   el.querySelector('.chevron').innerHTML = svgI('<path d="m6 9 6 6 6-6"/>');
   el.querySelector('.lecture-head').onclick = () => { el.classList.toggle('open'); el.classList.contains('open') ? S.open.add(s.num) : S.open.delete(s.num); };
@@ -1503,15 +1550,15 @@ function fillLecture(el, s) {
   items.innerHTML = '';
   files.forEach(file => {
     const li = h('<li><span class="ic file" data-ic="file"></span><span class="nm" dir="auto"></span><button class="small ghost">פתח</button></li>');
-    li.querySelector('.nm').textContent = file.name;
-    li.querySelector('button').onclick = () => send({ type: 'openPath', path: file.path }); items.append(li);
+    li.querySelector('.nm').textContent = fileLabel(file.name);
+    li.querySelector('button').onclick = () => send({ type: 'openPath', path: file.path }); li.append(fileDelete(course.name, s.num, file)); items.append(li);
   });
   // The recording is listed with the files, together with its transcript.
   recs.forEach(r => {
     const li = h('<li><span class="ic zoom" data-ic="play"></span><span class="nm" dir="auto"></span><span class="kind"></span><button class="small ghost">נגן</button></li>');
-    li.querySelector('.nm').textContent = 'הקלטה\\' + r.name + (r.ext || '.mp4');
+    li.querySelector('.nm').textContent = fileLabel('הקלטה\\' + r.name + (r.ext || '.mp4'));
     li.querySelector('.kind').textContent = r.transcript ? 'עם תמלול' : '';
-    li.querySelector('button').onclick = () => send({ type: 'openPath', path: r.path }); items.append(li);
+    li.querySelector('button').onclick = () => send({ type: 'openPath', path: r.path }); li.append(fileDelete(course.name, s.num, r, true)); items.append(li);
   });
 
   const a = el.querySelector('.actions'); a.innerHTML = '';
@@ -1523,33 +1570,81 @@ function fillLecture(el, s) {
     const row = lectureLinkRow(null, s.num); row.classList.add('rec-row'); el.querySelector('.actions').after(row);
     row.querySelector('input.ltr').focus();
   };
-  const top = el.querySelector('.top-actions'); top.innerHTML = '';
-  const topRec = h(`<button class="${recs.length ? 'done' : 'soft'} small"><span data-ic="video"></span>${recs.length ? 'הקלטה נוספה ✓' : 'הוסף הקלטה'}</button>`);
-  topRec.onclick = (e) => { e.stopPropagation(); recRow(); };
-  top.append(topRec);
-
-  if (!isManual()) btn('book', 'מצגות וחומר מה-Moodle', hasMaterial ? 'done pc-only' : 'soft pc-only', () => lectureSource(s.num, 'moodle', 'slides'));
-  if (!isManual()) btn('exam', 'שיעורי בית ופתרונות מה-Moodle', hasHomework ? 'done pc-only' : 'soft pc-only', () => lectureSource(s.num, 'moodle', 'homework'));
-  if (!instTechnion() && !isManual()) btn('book', 'חומר מ-CS24', 'ghost pc-only', () => lectureSource(s.num, 'cs24', 'slides'));
-  btn('plus', 'קבצים מהמחשב', 'ghost pc-only', () => send({ type: 'addFiles', course: course.name, folder: String(s.num), kind: '' }));
-  btn('plus','סיכום של חבר (ZIP / OneDrive)','soft pc-only',()=>showSummaryImport(course.name,s.num));
-  (L.sharedSummaries||[]).forEach(item=>btn('book','סיכום חבר: '+esc(item.title),'soft',()=>openViewer(item.path,item.title,'',s.num)));
-  // The main thing per lecture: the summary with the homework (how to answer, and where each question comes from).
+  // One row: what to do with the summary, one button that adds material of any kind, and the rare actions under "⋯".
+  const hasPage = L.lecturePdf || L.studyPage, locked = s.busy || s.aiBusy;
   if (s.aiBusy) btn('x', 'עצור', 'danger', () => send({ type: 'cancelAi', key: `sum|${course.name}|${s.num}` }));
-  else if (s.num > 0 && (L.lecturePdf || L.studyPage)) {
+  else if (s.num > 0 && hasPage) {
     // The summary opens inside the app (with the chat next to it for questions); the PDF is a file in the lecture's folder.
     btn('book', 'פתח את הסיכום', 'primary', () => openViewer(L.studyPage || L.lecturePdf, `הרצאה ${s.num} · סיכום`, L.lecturePdf, s.num));
-    if (s.formatOutdated) btn('sparkles', 'שדרג לסיכום בפורמט החדש (הסבר מאפס)', 'primary', () => requestLectureSummary(course, s, true), s.busy);
-    btn('sparkles', 'עדכן סיכום אם החומר השתנה', 'soft', () => requestLectureSummary(course, s), s.busy);
-    btn('refresh', 'בנה מחדש מההתחלה', 'ghost', () => requestLectureSummary(course, s, true), s.busy);
-  } else if (s.num > 0) btn('sparkles', 'צור סיכום PDF של ההרצאה', L.files || L.transcripts ? 'primary' : 'soft',
+    if (s.formatOutdated) btn('sparkles', 'שדרג לסיכום בפורמט החדש', 'ghost', () => requestLectureSummary(course, s, true), s.busy);
+    else btn('sparkles', 'עדכן לפי החומר', 'ghost', () => requestLectureSummary(course, s), s.busy).title = 'מעדכן את הסיכום אם הוספת או החלפת חומר';
+  } else if (s.num > 0) btn('sparkles', 'צור סיכום PDF של ההרצאה', L.files || L.transcripts ? 'primary' : 'ghost',
     () => requestLectureSummary(course, s), s.busy || !(L.files || L.transcripts));
-  if (L.exists) btn('folder', 'תיקייה', 'ghost pc-only', () => send({ type: 'openPath', path: L.dir }));
-  if (s.num > 0) btn('trash', 'מחיקת ההרצאה', 'ghost lec-delete', () => confirmDeleteLecture(s), s.busy || s.aiBusy);
+  const add = btn('plus', 'הוסף חומר', 'ghost lec-add', () => openMenu(add, [
+    { title: 'מהאינטרנט' },
+    !isManual() && { ic: 'book', text: 'מצגות מה-Moodle', have: hasMaterial, pc: true, go: () => lectureSource(s.num, 'moodle', 'slides') },
+    !isManual() && { ic: 'exam', text: 'שיעורי בית ופתרונות מה-Moodle', have: hasHomework, pc: true, go: () => lectureSource(s.num, 'moodle', 'homework') },
+    !instTechnion() && !isManual() && { ic: 'book', text: 'חומר מ-CS24', pc: true, go: () => lectureSource(s.num, 'cs24', 'slides') },
+    { ic: 'video', text: 'הקלטה', have: recs.length > 0, go: recRow },
+    { title: 'מהמחשב' },
+    { ic: 'file', text: 'קבצים', pc: true, go: () => send({ type: 'addFiles', course: course.name, folder: String(s.num), kind: '' }) },
+    { ic: 'user', text: 'סיכום שקיבלתי מחבר', pc: true, go: () => showSummaryImport(course.name, s.num) },
+  ]));
+  const more = btn('more', '', 'ghost lec-more', () => openMenu(more, [
+    s.num > 0 && hasPage && { ic: 'refresh', text: 'בנה את הסיכום מההתחלה', off: locked, go: () => requestLectureSummary(course, s, true) },
+    L.exists && { ic: 'folder', text: 'פתח את התיקייה', pc: true, go: () => send({ type: 'openPath', path: L.dir }) },
+    s.num > 0 && { ic: 'trash', text: 'מחק את ההרצאה', cls: 'bad', off: locked, go: () => confirmDeleteLecture(s) },
+  ]));
+  more.title = 'עוד פעולות'; more.setAttribute('aria-label', 'עוד פעולות');
+  (L.sharedSummaries || []).forEach(item => {
+    const li = h('<li><span class="ic other" data-ic="user"></span><span class="nm" dir="auto"></span><button class="small ghost">פתח</button></li>');
+    li.querySelector('.nm').textContent = item.title; li.querySelector('button').onclick = () => openViewer(item.path, item.title, '', s.num); items.append(li);
+  });
+  icons(el);
 
   // Notebooks come from the student's own app: they export a PDF into the lecture's folder in OneDrive and it is noticed there.
   const hint = el.querySelector('.notebook-hint'); hint.innerHTML = '';
   paintStatus(el, s);
+}
+// "תרגילים › תרגיל 1.pdf": in a Hebrew line the browser would turn a name that ends in "1.pdf" into "pdf.1".
+const fileLabel = name => name.replace(/\\/g, ' › ').replace(/([\d\w()-][\d\w().-]*\.\w+)$/, '\u200E$1\u200E');
+// Deleting one file of a lecture; the recycle bin keeps it, and the dialog says so.
+function fileDelete(course, num, file, recording) {
+  const b = h('<button class="icon small file-del" title="מחיקה"><span data-ic="trash"></span></button>');
+  const name = file.name.split('\\').pop(); b.setAttribute('aria-label', 'מחיקת ' + name);
+  b.onclick = e => {
+    e.stopPropagation();
+    const d = h(`<dialog class="summary-options org-confirm" dir="rtl"><h2>למחוק את הקובץ?</h2><p class="what" dir="auto"></p><p class="muted">${recording ? 'גם התמלול שלה יימחק. ' : ''}הקובץ עובר לסל המיחזור של המחשב.</p>
+      <div class="row"><button type="button" class="org-danger" data-yes>מחיקה</button><button type="button" class="ghost" data-no>ביטול</button></div></dialog>`);
+    d.querySelector('.what').textContent = name;
+    d.querySelector('[data-yes]').onclick = () => { d.close(); send({ type: 'deleteLectureFile', course, num, path: file.path }); };
+    d.querySelector('[data-no]').onclick = () => d.close();
+    d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); d.querySelector('[data-no]').focus();
+  };
+  return b;
+}
+// A small menu under a button. It lives in the top layer, so a card can never cut it.
+function openMenu(anchor, entries) {
+  const was = document.querySelector('.pop-menu'); if (was) { const same = was._anchor === anchor; was.hidePopover(); if (same) return; }
+  const menu = h('<div class="pop-menu" popover="auto" role="menu" dir="rtl"></div>'); menu._anchor = anchor;
+  entries.filter(Boolean).forEach(x => {
+    if (x.title) { menu.append(h(`<small class="pop-title">${x.title}</small>`)); return; }
+    const b = h(`<button type="button" role="menuitem" class="${x.cls || ''}${x.pc ? ' pc-only' : ''}"><span data-ic="${x.ic}"></span><span class="grow">${x.text}</span>${x.have ? '<span class="pop-have">יש</span>' : ''}</button>`);
+    b.disabled = !!x.off; b.onclick = e => { e.stopPropagation(); menu.hidePopover(); x.go(); };
+    menu.append(b);
+  });
+  icons(menu); document.body.append(menu);
+  menu.addEventListener('toggle', e => { if (e.newState === 'closed') { menu.remove(); anchor.setAttribute('aria-expanded', 'false'); } });
+  menu.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault(); const all = [...menu.querySelectorAll('button:not(:disabled)')].filter(b => b.offsetParent !== null), i = all.indexOf(document.activeElement);
+    all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus();
+  });
+  menu.showPopover(); anchor.setAttribute('aria-expanded', 'true');
+  const a = anchor.getBoundingClientRect(), w = menu.offsetWidth, tall = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(a.right - w, innerWidth - w - 8)) + 'px';
+  menu.style.top = (a.bottom + 6 + tall <= innerHeight - 8 ? a.bottom + 6 : Math.max(8, a.top - 6 - tall)) + 'px';
+  menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
 }
 // The status line of a lecture; while a summary is being made it shows a bar with a percentage and a rough time left.
 function paintStatus(el, s) {
@@ -1726,7 +1821,7 @@ function renderExams() {
   if (!isManual()) add('download', 'הורד את כל המבחנים' + (instTechnion() ? ' מה-Moodle' : ' (Moodle ו-CS24)'), 'primary', () => downloadMoodle('exams'), runtimeFor(S.course.name).operations.get('exams'));
   add('plus', 'הוסף מבחנים מהמחשב', 'ghost pc-only', () => send({ type: 'addFiles', course: S.course.name, folder: 'מבחנים' }));
   if (L.exams) add('folder', 'תיקיית המבחנים', 'ghost pc-only', () => send({ type: 'openPath', path: L.dir + '\\מבחנים' }));
-  add('sparkles', busy ? 'עובד על זה...' : (L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'), 'primary', () => { S.examBusy = true; send({ type: 'examPrep', course: S.course.name }); renderExams(); }, busy || !L.exams);
+  add('sparkles', busy ? 'עובד על זה...' : (L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'), 'primary', () => withFormulaSheet(() => { S.examBusy = true; send({ type: 'examPrep', course: S.course.name }); renderExams(); }), busy || !L.exams);
   if (L.examPrep) add('book', 'דף ההכנה למבחן', 'primary', () => openViewer(L.examPrep, 'הכנה למבחן · ' + S.course.name, '', null));
   if (L.lecturerProfile) add('user', 'פרופיל המרצה', '', () => send({ type: 'openPath', path: L.lecturerProfile }));
   p.append(pastRecordingsCard());
@@ -2343,7 +2438,10 @@ function onMessage(m) {
       if (S.view === 'home') renderHome();
       break;
     case 'syncState': S.sync = { offers: m.offers || [], ok: m.ok, friends: m.friends || [], shareFolder: m.shareFolder || '', shareCourses: m.shareCourses || [] }; renderBanners(); if (S.courses) renderCourses(); renderShareSettings(); renderCourseOffer(); break;
-    case 'home': S.events = m.events || []; if (m.name) S.userName = m.name; renderHome(); renderWizardMoodle(); renderProfile(S.settings); break;
+    case 'home':
+      // The week saved on this PC, shown until Moodle answers: only what is still ahead, and never as "nothing to do".
+      if (m.cached) { if (S.events) break; const ahead = (m.events || []).filter(e => e.when > Date.now() / 1000); if (!ahead.length) break; m.events = ahead; }
+      S.events = m.events || []; if (m.name) S.userName = m.name; renderHome(); renderWizardMoodle(); renderProfile(S.settings); break;
     case 'courses':
       S.courses = (m.data || []).filter(c => !/^ספרי[יה]ה?\s*$/.test((c.name || '').trim())); renderCourses(); fillDownloadCourses();
       if (S.view === 'home') renderHome();
@@ -2411,6 +2509,8 @@ function onMessage(m) {
       S.local = m.local; S.notability = m.notability;
       S.sections = (m.local.lectures || []).map(row => Object.assign({}, S.sections.find(s => s.num === row.num), row, lectureState(row)));
       restoreCourseRuntime();
+      // The formula sheet was attached: what the student asked for goes on.
+      if (S.afterSheet && S.afterSheet.course === m.course && Date.now() - S.afterSheet.at < 180000 && m.local.formulaSheet && m.local.formulaSheet.name) { const go = S.afterSheet.go; S.afterSheet = null; setTimeout(go, 0); }
       renderLectures(); renderCourseHeader(); refreshOrganizer(m.course);
       if (S.tab !== 'lessons') setTab(S.tab);
       requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('quiet')));

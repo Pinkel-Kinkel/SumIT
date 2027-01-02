@@ -228,6 +228,34 @@ partial class HitStudent
         catch (Exception ex) { Send(new { type = "organizeResult", course = course, text = OrderError(ex), error = true, undo = CanUndoOrder(course) }); }
     }
 
+    // ---------- One file of a lecture ----------
+
+    // Files go to the recycle bin of Windows, so a mistake can be taken back. Tests replace it.
+    internal Func<string, bool> recycleFile = path =>
+    {
+        var op = new ShellFileOp { func = 3, from = path + "\0\0", flags = 0x0040 | 0x0010 | 0x0004 | 0x0400 };
+        return SHFileOperation(ref op) == 0 && !op.aborted && !File.Exists(path);
+    };
+
+    // A file the student added to a lecture (slides, an exercise, a recording with its transcript). Never a summary, never outside the lecture.
+    internal void DeleteLectureFile(string course, int num, string path)
+    {
+        string root = Path.GetFullPath(LectureDir(course, num)).TrimEnd('\\') + "\\", full = Path.GetFullPath(path);
+        if (string.IsNullOrWhiteSpace(course) || num < 0 || !full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || IsSummaryFile(full)) throw new Exception("אפשר למחוק כאן רק קובץ שנוסף להרצאה.");
+        if (!File.Exists(full)) return;
+        if (!recycleFile(full)) throw new Exception("הקובץ לא נמחק. אם הוא פתוח, סגור אותו ונסה שוב.");
+        string transcript = Path.Combine(Path.GetDirectoryName(full), Path.GetFileNameWithoutExtension(full) + " " + TranscriptSuffix + ".txt");
+        if (full.StartsWith(Path.Combine(root, RecordingFolder) + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(transcript)) recycleFile(transcript);
+    }
+
+    void DeleteLectureFileMessage(Dictionary<string, object> m)
+    {
+        string course = Str(m, "course"); int num = Int(m, "num");
+        try { DeleteLectureFile(course, num, Str(m, "path")); Toast("הקובץ הועבר לסל המיחזור", false); }
+        catch (Exception ex) { Toast(ex.Message, true); }
+        SendSectionLocal(course, num); SendCourseLocal(course);
+    }
+
     // ---------- After 30 days ----------
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

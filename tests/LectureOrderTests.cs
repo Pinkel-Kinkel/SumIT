@@ -265,6 +265,28 @@ partial class HitStudent
                 why = ""; try { app.ManualPlan(c, moves("[{\"from\":1,\"to\":3}]")); } catch (Exception ex) { why = ex.Message; }
                 check("two lectures never get one number", why.Length > 0);
 
+                // One wrong file is taken out of a lecture: to the recycle bin, and only files of that lecture.
+                var binned = new List<string>(); app.recycleFile = f => { binned.Add(Path.GetFileName(f)); File.Delete(f); return true; };
+                string rec = Path.Combine(app.LectureDir(c, 1), RecordingFolder); string video = Directory.GetFiles(rec, "*.mp4").First();
+                app.DeleteLectureFile(c, 1, Directory.GetFiles(Path.Combine(app.LectureDir(c, 1), LecturerNotes)).First());
+                app.DeleteLectureFile(c, 1, video);
+                check("a file and a recording with its transcript are deleted", binned.Count == 3 && Directory.GetFiles(rec).Length == 0 && Directory.GetFiles(Path.Combine(app.LectureDir(c, 1), LecturerNotes)).Length == 0);
+                int refusedFiles = 0;
+                foreach (string wrong in new[] { app.StudyPagePath(c, 1), Directory.GetFiles(Path.Combine(app.LectureDir(c, 3), Exercises)).First(), Path.Combine(app.LectureDir(c, 1), "..", "..", ".hit-student.json"), app.LectureDir(c, 1) })
+                    try { app.DeleteLectureFile(c, 1, wrong); } catch { refusedFiles++; }
+                check("a summary, another lecture's file or a course file is refused", refusedFiles == 4 && binned.Count == 3);
+
+                // A friend's file: only the ticked summaries, and into this course also when his is named differently.
+                string box = Path.Combine(root, "box"); Directory.CreateDirectory(box);
+                Put(app.StudyPagePath(c, 1), "<html><body><h1>א</h1></body></html>"); Put(app.StudyPagePath(c, 3), "<html><body><h1>ב</h1></body></html>");
+                var idx = new Dictionary<string, object>();
+                check("only ticked summaries go into the file", app.PublishCourseTo(box, c, idx, null, new HashSet<int> { 3 }) == 1 && Directory.GetFiles(box, "*.zip", SearchOption.AllDirectories).Length == 1);
+                app.WriteSyncIndex(box, idx); app.AimSharedCourse(box, "שם אחר");
+                app.SaveMeta("שם אחר", new Dictionary<string, object>()); string id = Str(app.settings, "syncId"); app.settings["syncId"] = "friend";
+                Wait(async () => { await app.ImportFromFolder(box, null, true); return 0; });
+                app.settings["syncId"] = id;
+                check("it lands in the course it was opened from", ((IEnumerable)app.SharedSummaries("שם אחר", 3)).Cast<object>().Count() == 1);
+
                 // The topic on the card, also when the page carries its fonts before the heading.
                 string far = Path.Combine(root, "far.html");
                 foreach (int pad in new[] { 10, 199990, 199999, 200001, 700000 }) { Put(far, "<html><head><style>" + new string('x', pad) + "</style></head><body><h1 class=\"a\">הרצאה 4: חיכוך <b>ותנועה</b></h1><p>x</p></body></html>"); app.topicCache.Clear(); check("topic after " + pad, app.SummaryTopic(far) == "חיכוך ותנועה"); }
