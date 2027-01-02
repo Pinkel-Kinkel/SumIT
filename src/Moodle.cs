@@ -718,15 +718,24 @@ return out;";
             DateTime stamp = File.GetLastWriteTimeUtc(page);
             KeyValuePair<DateTime, string> hit;
             if (topicCache.TryGetValue(page, out hit) && hit.Key == stamp) return hit.Value;
-            string html;
+            // Only up to the heading. Some pages carry their fonts inside, so it can be a long way down.
+            var text = new System.Text.StringBuilder();
+            var m = System.Text.RegularExpressions.Match.Empty;
             using (var r = new StreamReader(page, System.Text.Encoding.UTF8))
             {
-                var buf = new char[300000];
-                html = new string(buf, 0, r.ReadBlock(buf, 0, buf.Length));
+                var buf = new char[200000]; int got, from = 0;
+                while (!m.Success && text.Length < 8000000 && (got = r.ReadBlock(buf, 0, buf.Length)) > 0)
+                {
+                    text.Append(buf, 0, got);
+                    string tail = text.ToString(from, text.Length - from);
+                    int start = tail.IndexOf("<h1", StringComparison.OrdinalIgnoreCase);
+                    if (start >= 0) m = System.Text.RegularExpressions.Regex.Match(tail.Substring(start), @"<h1[^>]*>([\s\S]*?)</h1>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    from = start >= 0 ? from + start : Math.Max(from, text.Length - 2);   // "<h" may be cut between two reads
+                }
             }
-            var m = System.Text.RegularExpressions.Regex.Match(html, @"<h1[^>]*>([\s\S]*?)</h1>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             string topic = m.Success ? System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, "<[^>]+>", " ")) : "";
             topic = System.Text.RegularExpressions.Regex.Replace(topic, @"\s+", " ").Trim();
+            topic = System.Text.RegularExpressions.Regex.Replace(topic, @"^(הרצאה|שיעור)\s*(מספר\s*)?\d+\s*[:·|–—-]\s*", "");   // the card shows the number itself
             if (topic.Length > 120) topic = topic.Substring(0, 117) + "...";
             topicCache[page] = new KeyValuePair<DateTime, string>(stamp, topic.Length > 0 ? topic : null);
             return topicCache[page].Value;
@@ -757,7 +766,7 @@ return out;";
             examPrep = File.Exists(prep) ? prep : null, examBuild = ExamBuildInfo(course), lecturerProfile = File.Exists(profile) ? profile : null,
             courseInfoMd = File.Exists(Path.Combine(dir, CourseInfoFolder + ".md")) ? Path.Combine(dir, CourseInfoFolder + ".md") : null,
             examsSkipped = Bool(LoadMeta(course), "examsSkipped"), formulaSheet = FormulaSheetState(course), background = BackgroundFor(course),
-            canUndoOrder = CanUndoOrder(course), setupDone = true, lectures = ManualLectures(course), lectureCalendar = LoadMeta(course).ContainsKey("lectureCalendar") ? LoadMeta(course)["lectureCalendar"] : null,
+            canUndoOrder = CanUndoOrder(course), deletedLectures = DeletedLectures(course), setupDone = true, lectures = ManualLectures(course), lectureCalendar = LoadMeta(course).ContainsKey("lectureCalendar") ? LoadMeta(course)["lectureCalendar"] : null,
             lectureRecordings = Directory.Exists(Path.Combine(dir, LectureRecordings))
                 ? Directory.GetFiles(Path.Combine(dir, LectureRecordings), "*.mp4").OrderBy(f => f).Select(f => new { name = Path.GetFileNameWithoutExtension(f), path = f }).ToList<object>()
                 : new List<object>()

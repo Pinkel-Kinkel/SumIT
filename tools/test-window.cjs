@@ -45,6 +45,15 @@ if($cmd -eq 'min'){[void][W]::ShowWindow($h,6)}elseif($cmd -eq 'restore'){[void]
   await js(()=>{const d=document.createElement('div');d.className='overlay';d.id='tst';document.body.append(d);});await wait(300);
   win('min');await wait(500);await js(()=>$('tst').remove());await wait(400);win('restore');await wait(700);
   shown('a message closed while the window was minimized');
+  // Deleting, restoring and reordering lectures through the real app.
+  const heard=(type)=>ui.waitForFunction(t=>window.heard&&window.heard.find(m=>m.type===t),type,{timeout:8000}).then(x=>x.jsonValue());
+  await js(()=>{window.heard=[];const o=onMessage;onMessage=m=>{heard.push(m);o(m);};host.postMessage({type:'saveLecture',course:'בדיקה',num:1,title:'',date:'',due:''});host.postMessage({type:'saveLecture',course:'בדיקה',num:2,title:'שנייה',date:'',due:''});});
+  await wait(500);await js(()=>host.postMessage({type:'deleteLecture',course:'בדיקה',num:1}));
+  const gone=await heard('lectureDeleted');assert.equal(gone.error,false,gone.text);assert.ok(!fs.existsSync(page),'the lecture left the folder');
+  await js(id=>host.postMessage({type:'restoreLecture',course:'בדיקה',id}),gone.id);
+  const back=await heard('lectureRestored');assert.equal(back.error,false,back.text);assert.ok(fs.existsSync(page),'the lecture came back');
+  await js(()=>host.postMessage({type:'organizeManual',course:'בדיקה',moves:[{from:1,to:2},{from:2,to:1}]}));
+  const moved=await heard('organizeResult');assert.equal(moved.error,false,moved.text);assert.ok(!fs.existsSync(page)&&fs.existsSync(page.replace('הרצאה 1','הרצאה 2')),'the lectures changed places');
   console.log('window test passed');
  }catch(e){failed=e;}
  try{execFileSync('taskkill',['/PID',String(p.pid),'/T','/F'],{stdio:'ignore'});}catch{}

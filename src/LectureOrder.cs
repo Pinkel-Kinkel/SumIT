@@ -174,6 +174,7 @@ for line in open(sys.argv[2], encoding='utf-8'):
         + "מה אפשר להציע: (1) לשנות מספר להרצאה שלמה, עם כל הקבצים והסיכום שלה. (2) להעביר קובץ בודד מהרצאה להרצאה. (3) לתת שם להרצאה, רק אם הסטודנט ביקש.\n"
         + "איך מחליטים:\n"
         + "- קודם מה שהסטודנט כתב. אם אמר במפורש מה הטעות, הצע בדיוק את התיקון הזה, ובדוק מול התוכן שהוא הגיוני. אם התוכן סותר את מה שאמר, הסבר זאת.\n"
+        + "- אם הסטודנט נתן כלל לסידור (למשל: לפי המספר בשם של דף שיעורי הבית), פעל לפי הכלל שלו בכל ההרצאות, גם אם הוא שונה מהכללים שבהמשך. הרצאה שהכלל לא נותן לה מספר, או שני דפים שנותנים אותו מספר: השאר במקום וכתוב זאת בתשובה.\n"
         + "- אחר כך התוכן עצמו: נושא הסיכום, התקציר, תחילת הקבצים והתמלול, מול הסילבוס, סדר הנושאים באתר וההמשכיות בין הרצאה להרצאה.\n"
         + "- עבור על ההרצאות אחת אחת ומלא קודם את check: הנושא העיקרי של כל הרצאה ומספר השבוע שלו בסילבוס (0 אם אינו שם). אחר כך עבור על השבועות לפי הסדר: אם הרצאה מוקדמת עוסקת בנושא ששייך אחרי נושא של הרצאה מאוחרת ממנה, או נשענת על חומר שנלמד רק בה, הן כנראה הוחלפו. הצע את ההחלפה.\n"
         + "- מספר שכתוב בשם קובץ הוא רמז חלש בלבד. מרצים משתמשים בלוחות ובדפי תרגילים משנים קודמות, שהמספור שלהם שונה. דף תרגילים 8 שייך לעתים קרובות להרצאה 6 או 7. אל תזיז קובץ רק בגלל מספר בשמו.\n"
@@ -388,7 +389,7 @@ for line in open(sys.argv[2], encoding='utf-8'):
 
     // A change that was cut in the middle (power, crash) is put back before anything else happens in the course.
     readonly HashSet<string> orderChecked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    void RecoverOrderOnce(string course) { if (orderChecked.Add(course)) RecoverOrder(course); }
+    void RecoverOrderOnce(string course) { if (orderChecked.Add(course)) { RecoverOrder(course); EmptyOldTrash(course); } }
     string RecoverOrder(string course)
     {
         try
@@ -688,7 +689,7 @@ for line in open(sys.argv[2], encoding='utf-8'):
             foreach (string path in summaryChats.Keys.Where(p => IsInside(p, CourseDir(course))).ToList()) summaryChats.Remove(path);
             topicCache.Clear(); orderPlans.Remove(course);
             // The newest few stay as a safety copy.
-            foreach (string old in Directory.GetDirectories(OrderDir(course)).Where(d => d != dir).OrderByDescending(d => Directory.GetCreationTimeUtc(d)).Skip(5)) try { Directory.Delete(old, true); } catch { }
+            foreach (string old in Directory.GetDirectories(OrderDir(course)).Where(d => d != dir && !Path.GetFileName(d).StartsWith(TrashPrefix)).OrderByDescending(d => Directory.GetCreationTimeUtc(d)).Skip(5)) try { Directory.Delete(old, true); } catch { }
             var gone = plan.Map.Keys.Where(k => !plan.Map.ContainsValue(k)).ToList();
             if (gone.Count > 0) ForgetPublished(course, gone);
             if (siteDownloadCourse == course && siteDownloadFolder != null) siteDownloadFolder = MapLectureText(siteDownloadFolder, plan.Map);

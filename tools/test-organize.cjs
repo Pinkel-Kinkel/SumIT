@@ -134,6 +134,52 @@ const assert = require('assert/strict');
   assert.equal(await page.locator('.org-dialog').isVisible(), true);
   assert.equal(await page.locator('.org-dialog .org-plan').isVisible(), false);
 
+  // The list: dragging with the keyboard or the mouse only previews; saving sends who gets which number.
+  const names = () => page.locator('.org-lec b').allTextContents();
+  assert.deepEqual(await names(), ['מטריצות', 'דטרמיננטות']);
+  assert.equal(await page.locator('.org-save').isVisible(), false);
+  await page.locator('.org-grip').first().press('ArrowDown');
+  assert.deepEqual(await names(), ['דטרמיננטות', 'מטריצות']);
+  assert.match(await page.locator('.org-lec').first().innerText(), /הייתה הרצאה 2/);
+  await page.locator('.org-save [data-reset]').click();
+  assert.deepEqual(await names(), ['מטריצות', 'דטרמיננטות']);
+  const row = await page.locator('.org-lec').nth(1).boundingBox();
+  await page.mouse.move(row.x + row.width / 2, row.y + 20); await page.mouse.down(); await page.mouse.move(row.x + row.width / 2, row.y - 45, { steps: 5 }); await page.mouse.up();
+  assert.deepEqual(await names(), ['דטרמיננטות', 'מטריצות']);
+  assert.equal(await page.evaluate(() => sent.some(m => m.type === 'organizeManual')), false);
+  await page.locator('.org-save [data-save]').click();
+  assert.deepEqual(await page.evaluate(() => sent.findLast(m => m.type === 'organizeManual').moves), [{ from: 2, to: 1 }, { from: 1, to: 2 }]);
+  await page.evaluate(() => onMessage({ type: 'organizeResult', course: 'אלגברה לינארית', text: 'קובץ פתוח', error: true, undo: false }));
+  assert.equal(await page.locator('.org-save').isVisible(), true);   // a failure keeps the student's order
+  await page.locator('.org-save [data-reset]').click();
+  // Deleting asks first, and a deleted lecture can be restored from here.
+  await page.locator('.org-del').nth(1).click();
+  assert.match(await page.locator('.org-confirm').innerText(), /למחוק את הרצאה 2\?/);
+  await page.locator('.org-confirm [data-no]').click();
+  assert.equal(await page.evaluate(() => sent.some(m => m.type === 'deleteLecture')), false);
+  await page.locator('.org-del').nth(1).click();
+  await page.locator('.org-confirm [data-yes]').click();
+  assert.equal(await page.evaluate(() => sent.findLast(m => m.type === 'deleteLecture').num), 2);
+  await page.evaluate(() => {
+    const local = { dir: 'test', setupDone: true, lectures: [{ num: 1, title: 'מטריצות', items: [], local: { exists: true, files: 1 } }], deletedLectures: [{ id: 'deleted-x-2', num: 2, title: '<img src=x onerror="window.__xss=1">' }] };
+    onMessage({ type: 'courseLocal', course: 'אלגברה לינארית', local, notability: {} });
+    onMessage({ type: 'lectureDeleted', course: 'אלגברה לינארית', num: 2, id: 'deleted-x-2', text: 'הרצאה 2 נמחקה', error: false });
+  });
+  assert.deepEqual(await names(), ['מטריצות']);
+  assert.equal(await page.evaluate(() => window.__xss), 0);
+  await page.locator('.org-gone button').click();
+  assert.equal(await page.evaluate(() => sent.findLast(m => m.type === 'restoreLecture').id), 'deleted-x-2');
+  await page.locator('.org-x').click();
+  // From the lecture's card the message offers to take it back.
+  await page.evaluate(() => { onMessage({ type: 'lectureDeleted', course: 'אלגברה לינארית', num: 2, id: 'deleted-y-2', text: 'הרצאה 2 נמחקה', error: false }); });
+  await page.locator('#toasts .toast').getByRole('button', { name: 'ביטול', exact: true }).click();
+  assert.equal(await page.evaluate(() => sent.findLast(m => m.type === 'restoreLecture').id), 'deleted-y-2');
+  await page.evaluate(() => enterCourse(courseA, [1, 2].map(num => ({ num, title: num === 1 ? 'מטריצות' : 'דטרמיננטות', items: [], local: { exists: true, files: 1 } }))));
+  assert.equal(await page.locator('.lecture[data-num="2"] .lec-delete').count(), 1);
+  // The formula sheet lives in "מידע על הקורס".
+  assert.deepEqual(await page.evaluate(() => { S.local.formulaSheet = { name: '', none: false }; renderLectures(); const before = document.querySelectorAll('#lectures .sheet-bar').length, dot = document.querySelector('[data-tab="info"]').classList.contains('needs'); setTab('info'); const there = document.querySelectorAll('#pane-info .sheet-bar').length; setTab('lessons'); return [before, dot, there]; }), [0, true, 1]);
+  await page.locator('button[data-organize]').click();
+
   // Chip fills and sends
   await page.locator('.org-dialog .org-chip').first().click();
   const chipAsk = await page.evaluate(() => sent.findLast(m => m.type === 'organizeAsk'));

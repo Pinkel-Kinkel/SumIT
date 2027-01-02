@@ -8,6 +8,14 @@ partial class HitStudent
     internal void PrepareStudyPage(string page)
     {
         if (!File.Exists(page)) return;
+        // Only the wrapping of the page changes here, so the file keeps its time: the flashcards belong to this same summary.
+        DateTime time = File.GetLastWriteTimeUtc(page);
+        try { RefreshStudyPage(page); }
+        finally { try { if (File.GetLastWriteTimeUtc(page) != time) File.SetLastWriteTimeUtc(page, time); } catch { } }
+    }
+
+    void RefreshStudyPage(string page)
+    {
         string dir = Path.Combine(Path.GetDirectoryName(page), ".sumit-math");
         Directory.CreateDirectory(dir);
         string source = Path.Combine(WebDir, "vendor", "katex");
@@ -27,7 +35,10 @@ partial class HitStudent
         html = Regex.Replace(html, @"<script\b[^>]*src\s*=\s*['""][^'""]*(?:katex|auto-render)[^'""]*['""][^>]*>\s*</script>", "", RegexOptions.IgnoreCase);
         html = Regex.Replace(html, @"<link\b[^>]*href\s*=\s*['""][^'""]*katex[^'""]*['""][^>]*>", "", RegexOptions.IgnoreCase);
         const string resources = "<!-- sumit-render-start --><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><link rel=\"stylesheet\" href=\".sumit-math/katex.min.css\">"
-            + "<style>html,body{direction:rtl}body{font-family:'Segoe UI',Arial,sans-serif}p,li,td,th{unicode-bidi:plaintext}:is(p,li,td,th):has(> .sn:first-child,> b.step:first-child,> .step-title:first-child,> .step-label:first-child){unicode-bidi:isolate}.katex,.katex-display,.sumit-math{direction:ltr!important;unicode-bidi:isolate!important}.sumit-math{display:inline-block;max-width:100%}.katex-display{overflow-x:auto;overflow-y:hidden}td .katex,th .katex,td .katex-html,th .katex-html{white-space:nowrap!important}.sumit-math-error{color:#b45309}code,pre{direction:ltr;unicode-bidi:isolate}.sumit-step,.step{display:block;margin:.9em 0;line-height:1.75}.givens{margin:.6em 0 1em;padding:.6em .9em;border-inline-start:3px solid #64748b;background:rgba(100,116,139,.08);border-radius:6px}</style>"
+            + "<style>html,body{direction:rtl}body{font-family:'Segoe UI',Arial,sans-serif}p,li,td,th{unicode-bidi:plaintext}:is(p,li,td,th):has(> .sn:first-child,> b.step:first-child,> .step-title:first-child,> .step-label:first-child){unicode-bidi:isolate}.katex,.katex-display,.sumit-math{direction:ltr!important;unicode-bidi:isolate!important}.sumit-math{display:inline-block;max-width:100%}.katex-display{overflow-x:auto;overflow-y:hidden}td .katex,th .katex,td .katex-html,th .katex-html{white-space:nowrap!important}.sumit-math-error{color:#b45309}code,pre{direction:ltr;unicode-bidi:isolate}.sumit-step,.step{display:block;margin:.9em 0;line-height:1.75}.givens{margin:.6em 0 1em;padding:.6em .9em;border-inline-start:3px solid #64748b;background:rgba(100,116,139,.08);border-radius:6px}"
+            // Until the formulas are drawn the page shows a quiet circle, not raw "$\\alpha$". It always opens after 6 seconds.
+            + "html.sumit-wait body>*{opacity:0!important}html.sumit-wait::after{content:'';position:fixed;top:45vh;left:calc(50vw - 15px);width:30px;height:30px;box-sizing:border-box;border-radius:50%;border:3px solid rgba(128,140,165,.3);border-top-color:#4f8cff;animation:sumit-wait .8s linear infinite}@keyframes sumit-wait{to{transform:rotate(360deg)}}</style>"
+            + "<script>(function(d){var c=d.documentElement.classList,open=function(){c.remove('sumit-wait')};c.add('sumit-wait');d.addEventListener('DOMContentLoaded',function(){setTimeout(open,0)});setTimeout(open,6000)})(document)</script>"
             + "<script defer src=\".sumit-math/katex.min.js\"></script><script defer src=\".sumit-math/study-math.js\"></script><!-- sumit-render-end -->";
         html = InsertInHead(html, resources);
         html = EmbedPagePictures(html, Path.GetDirectoryName(page));

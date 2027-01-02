@@ -1415,7 +1415,7 @@ function requestLectureSummary(course, lecture, force=false) {
 function renderLectures() {
   const box = $('lectures'); box.innerHTML = '';
   if (examsIntroNeeded()) box.append(examsIntroCard());
-  box.append(sheetBar());
+  markMissingSheet();
   const secs = S.sections;
   // The bar that creates the next lecture sits under the last one.
   if (!secs.length) { box.append(newLectureBar()); box.append(h(`<div class="empty">${ART.empty().replace('<svg', '<svg class="art"')}<b>התחל מהרצאה 1</b>צור הרצאה ובחר את המצגות, שיעורי הבית ודפי המחברת שלה. חומר מגרסאות קודמות נשאר בתיקיית הקורס ואפשר לייבא אותו מכפתורי הוספת הקבצים.</div>`)); return; }
@@ -1425,7 +1425,12 @@ function renderLectures() {
   box.append(grid, newLectureBar());
 }
 
-// The exam's formula sheet: attached once per course; the summaries and the chat work from it.
+// A small dot on "מידע על הקורס" while the exam's formula sheet is still missing there.
+function markMissingSheet() {
+  const f = (S.local || {}).formulaSheet, tab = document.querySelector('#courseTabs [data-tab="info"]'), missing = !!f && !f.name && !f.none;
+  tab.classList.toggle('needs', missing); tab.title = missing ? 'חסר דף הנוסחאות של המבחן' : '';
+}
+// The exam's formula sheet, in "מידע על הקורס": attached once per course; the summaries and the chat work from it.
 function sheetBar() {
   const f = (S.local || {}).formulaSheet; if (!f) return '';
   const course = S.course.name, act = a => send({ type: 'formulaSheet', course, action: a });
@@ -1540,6 +1545,7 @@ function fillLecture(el, s) {
   } else if (s.num > 0) btn('sparkles', 'צור סיכום PDF של ההרצאה', L.files || L.transcripts ? 'primary' : 'soft',
     () => requestLectureSummary(course, s), s.busy || !(L.files || L.transcripts));
   if (L.exists) btn('folder', 'תיקייה', 'ghost pc-only', () => send({ type: 'openPath', path: L.dir }));
+  if (s.num > 0) btn('trash', 'מחיקת ההרצאה', 'ghost lec-delete', () => confirmDeleteLecture(s), s.busy || s.aiBusy);
 
   // Notebooks come from the student's own app: they export a PDF into the lecture's folder in OneDrive and it is noticed there.
   const hint = el.querySelector('.notebook-hint'); hint.innerHTML = '';
@@ -1625,6 +1631,7 @@ function updateSetupProgress(course) {
 
 function renderInfo() {
   const p = $('pane-info'); p.innerHTML = '';
+  p.append(sheetBar()); markMissingSheet(); icons(p);
   const L = S.local || {};
   const info = L.info || (L.infoText ? {} : null);
   const busy = S.infoBusy;
@@ -1722,7 +1729,6 @@ function renderExams() {
   add('sparkles', busy ? 'עובד על זה...' : (L.examPrep ? 'בנה מחדש את דף ההכנה' : 'בנה דף הכנה למבחן'), 'primary', () => { S.examBusy = true; send({ type: 'examPrep', course: S.course.name }); renderExams(); }, busy || !L.exams);
   if (L.examPrep) add('book', 'דף ההכנה למבחן', 'primary', () => openViewer(L.examPrep, 'הכנה למבחן · ' + S.course.name, '', null));
   if (L.lecturerProfile) add('user', 'פרופיל המרצה', '', () => send({ type: 'openPath', path: L.lecturerProfile }));
-  p.append(sheetBar());
   p.append(pastRecordingsCard());
   icons(p); renderPastJobs();
 }
@@ -2405,7 +2411,7 @@ function onMessage(m) {
       S.local = m.local; S.notability = m.notability;
       S.sections = (m.local.lectures || []).map(row => Object.assign({}, S.sections.find(s => s.num === row.num), row, lectureState(row)));
       restoreCourseRuntime();
-      renderLectures(); renderCourseHeader();
+      renderLectures(); renderCourseHeader(); refreshOrganizer(m.course);
       if (S.tab !== 'lessons') setTab(S.tab);
       requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('quiet')));
       if (S.courses) { const c = S.courses.find(x => x.name === m.course); if (c) c.local = m.local; }
@@ -2512,6 +2518,7 @@ function onMessage(m) {
     case 'summarySelectionReady': case 'summaryChatResult': case 'summaryChatPartial': summaryChatEvent(m); break;
     case 'flashcardsProgress': case 'flashcardsResult': flashcardsEvent(m); break;
     case 'organizeStatus': case 'organizePlan': case 'organizeResult': organizeEvent(m); break;
+    case 'lectureDeleted': case 'lectureRestored': lectureTrashEvent(m); break;
     case 'summaryShareProgress': case 'summaryShareResult': summaryShareStatus(m); break;
     case 'toast': toast(m.text, { error: m.error }); break;
     case 'updateCheck': { const t = document.getElementById('updateCheckText'); if (t) t.textContent = ' · ' + m.text; break; }
@@ -2671,7 +2678,7 @@ function newLectureBar() {
     send({ type: 'saveLecture', course: S.course.name, num: next, title: '', date: date || '', due: '' });
     S.open.add(next);
   };
-  if (S.sections.length >= 2) {
+  if (S.sections.length >= 2 || ((S.local || {}).deletedLectures || []).length) {
     const org = h('<button class="ghost" data-organize>סידור ההרצאות</button>');
     org.onclick = () => openOrganizer();
     bar.querySelector('.row').append(org);

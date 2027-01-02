@@ -218,6 +218,59 @@ partial class HitStudent
                 app.summaryQueued.Add(c + "|2");
                 check("waits while a summary is being made", app.OrderBusyReason(c).Length > 0);
                 app.summaryQueued.Clear();
+
+                // Deleting a lecture: everything under its number leaves, nothing is lost, and it comes back exactly.
+                c = "קורס מחיקה"; app.MakeCourse(c, 1, 2, 3);
+                app.progress[c + "|2"] = new object[] { true, 1L };
+                Put(app.LearningQuestionsFile(c), "[{\"n\":2,\"q\":\"a\"},{\"n\":3,\"q\":\"b\"}]");
+                before = app.Tree(c);
+                Func<string> row2 = () => app.json.Serialize(LectureRows(app.LoadMeta(c)).OfType<Dictionary<string, object>>().FirstOrDefault(r => Int(r, "num") == 2));
+                string row = row2(), gone = Wait(() => app.DeleteLecture(c, 2));
+                check("a deleted lecture leaves the course", !app.ExistingLectures(c).Contains(2) && !Directory.Exists(app.LectureDir(c, 2)) && app.Topic(c, 1) == "sheet 1" && app.Topic(c, 3) == "sheet 3");
+                check("nothing of it waits for a new lecture 2", app.SummaryNotes(c, 2) == "" && !Dict(app.LoadMeta(c), "lectureChatHistories").ContainsKey("lesson:2") && !(bool)app.progress[c + "|2"][0]
+                    && !File.Exists(Path.Combine(app.CourseDir(c), DigestRel(2).Replace('/', '\\'))) && !File.Exists(app.FlashcardsFile(c, app.StudyPagePath(c, 2))) && app.ReadLearningQuestions(c).Count == 1);
+                check("it is listed with its topic", app.json.Serialize(app.DeletedLectures(c)).Contains("נושא 2") && app.DeletedLectures(c).Count == 1);
+                for (int i = 0; i < 9; i++) { var swap = app.ReadOrderPlan(c, "{\"lectures\":[{\"from\":1,\"to\":3},{\"from\":3,\"to\":1}]}", none); Wait(() => app.ApplyOrder(swap, null, true)); if (i == 8) Task.Run(() => app.UndoOrder(c)).GetAwaiter().GetResult(); }
+                check("later reordering does not throw it away", app.DeletedLectures(c).Count == 1);
+                Put(Path.Combine(app.LectureDir(c, 2), Exercises, "new.txt"), "new");
+                string why = ""; try { Wait(() => app.RestoreLecture(c, gone)); } catch (Exception ex) { why = ex.Message; }
+                check("it never lands on a new lecture with the same number", why.Contains("יש כבר הרצאה 2") && app.Topic(c, 2) == "new");
+                Directory.Delete(app.LectureDir(c, 2), true);
+                app.orderStepHook = i => { if (i == 3) throw new IOException("locked"); };
+                why = ""; try { Wait(() => app.RestoreLecture(c, gone)); } catch (Exception ex) { why = ex.Message; }
+                check("a restore that fails in the middle can be tried again", why.Length > 0 && !Directory.Exists(app.LectureDir(c, 2)) && app.DeletedLectures(c).Count == 1);
+                app.orderStepHook = null;
+                Wait(() => app.RestoreLecture(c, gone));
+                check("restore returns every file and detail", app.Topic(c, 2) == "sheet 2" && File.Exists(app.FlashcardsFile(c, app.StudyPagePath(c, 2))) && File.ReadAllText(app.StudyPagePath(c, 2)).Contains("נושא 2") && row2() == row
+                    && app.SummaryNotes(c, 2) == "note 2" && Dict(app.LoadMeta(c), "lectureChatHistories").ContainsKey("lesson:2") && (bool)app.progress[c + "|2"][0] && app.ReadLearningQuestions(c).Count == 2);
+                check("and leaves nothing behind", app.DeletedLectures(c).Count == 0 && !Directory.GetDirectories(app.OrderDir(c), TrashPrefix + "*").Any());
+
+                string intact = app.Tree(c);
+                app.orderStepHook = i => { if (i == 2) throw new IOException("locked"); };
+                why = ""; try { Wait(() => app.DeleteLecture(c, 2)); } catch (Exception ex) { why = ex.Message; }
+                app.orderStepHook = null;
+                check("a delete that fails in the middle changes nothing", why.Length > 0 && app.Tree(c) == intact && app.DeletedLectures(c).Count == 0 && app.ExistingLectures(c).Contains(2));
+                app.summaryQueued.Add(c + "|3");
+                why = ""; try { Wait(() => app.DeleteLecture(c, 2)); } catch (Exception ex) { why = ex.Message; }
+                app.summaryQueued.Clear();
+                check("no deleting while a summary is being made", why.Length > 0 && app.ExistingLectures(c).Contains(2));
+                Wait(() => app.DeleteLecture(c, 2));
+                check("only after 30 days it goes to the recycle bin", app.ExpiredLectures(c, DateTime.UtcNow.AddDays(29)).Count == 0 && app.ExpiredLectures(c, DateTime.UtcNow.AddDays(31)).Count == 1);
+
+                // The order set by hand.
+                Func<string, ArrayList> moves = s => (ArrayList)app.json.Deserialize<Dictionary<string, object>>("{\"m\":" + s + "}")["m"];
+                string one = app.Topic(c, 1), three = app.Topic(c, 3);
+                Wait(() => app.ApplyOrder(app.ManualPlan(c, moves("[{\"from\":1,\"to\":3},{\"from\":3,\"to\":1}]")), null, true));
+                check("lectures dragged by hand changed places", app.Topic(c, 1) == three && app.Topic(c, 3) == one);
+                why = ""; try { app.ManualPlan(c, moves("[{\"from\":1,\"to\":3}]")); } catch (Exception ex) { why = ex.Message; }
+                check("two lectures never get one number", why.Length > 0);
+
+                // The topic on the card, also when the page carries its fonts before the heading.
+                string far = Path.Combine(root, "far.html");
+                foreach (int pad in new[] { 10, 199990, 199999, 200001, 700000 }) { Put(far, "<html><head><style>" + new string('x', pad) + "</style></head><body><h1 class=\"a\">הרצאה 4: חיכוך <b>ותנועה</b></h1><p>x</p></body></html>"); app.topicCache.Clear(); check("topic after " + pad, app.SummaryTopic(far) == "חיכוך ותנועה"); }
+                DateTime old = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc); File.SetLastWriteTimeUtc(far, old);
+                app.PrepareStudyPage(far);
+                check("a refreshed page keeps its time and waits for its formulas", File.GetLastWriteTimeUtc(far) == old && File.ReadAllText(far).Contains("sumit-wait"));
             }
             catch (Exception ex) { failed++; Console.WriteLine("FAIL: " + ex); }
             finally { try { Directory.Delete(root, true); } catch { } }

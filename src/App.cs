@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 partial class HitStudent : Form
 {
-    public const string Version = "1.0.114";
+    public const string Version = "1.0.115";
     const string Repo = "Pinkel-Kinkel/SumIT";
     // Updates are only accepted from these repositories (the project was renamed from hit-recordings).
     static readonly string[] RepoNames = { "Pinkel-Kinkel/SumIT" };
@@ -564,6 +564,9 @@ partial class HitStudent : Form
             case "organizeAsk": OrganizeAsk(m); break;
             case "organizeApply": OrganizeApply(m); break;
             case "organizeUndo": OrganizeUndo(m); break;
+            case "organizeManual": OrganizeManual(m); break;
+            case "deleteLecture": DeleteLectureMessage(m); break;
+            case "restoreLecture": RestoreLectureMessage(m); break;
             case "addFiles": AddFiles(course, Str(m, "folder"), Str(m, "kind")); break;
 
             // AI tasks
